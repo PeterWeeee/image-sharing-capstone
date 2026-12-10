@@ -19,11 +19,14 @@ Phác thảo kiến trúc chia sẻ ảnh, xác minh truy cập S3 qua presigned
 | --- | --- |
 | Repo GitHub riêng tư | Đã tạo `PeterWeeee/image-sharing-capstone`. GitHub đang chờ `Blayy23` chấp nhận lời mời cộng tác. |
 | Mã Lambda tuần 1, test event, trang HTML | Đã chuẩn bị cục bộ. |
-| S3 riêng tư, tags `Project`/`Owner`, presigned GET | Chờ xác minh trên AWS Learner Lab. |
-| Lambda, LabRole và CloudWatch | Chờ xác minh trên AWS Learner Lab. |
-| DetectLabels và DetectModerationLabels | Chờ chạy hai event trên AWS Learner Lab. |
-| Ảnh chụp có Account ID, Region và thời gian | Chờ phiên AWS. |
-| Chi phí và dọn tài nguyên | Cập nhật theo phiên AWS đã xác minh. Tổng chi phí và video tối đa 10 phút thuộc bàn giao cuối đợt. |
+| S3 riêng tư, tags `Project`/`Owner`, presigned GET | Đã tạo bucket riêng tư `imgshare-media-w1-f37b6ca1` trong `us-east-1` và tải `originals/football.jpg` lúc 17:06:01 (UTC+07). URL trực tiếp trả `AccessDenied`. Presigned GET 5 phút mở được ảnh trong Brave. |
+| Lambda và LabRole | Đã tạo `imgshare-week1-check-f37b6ca1` với Python 3.13 và LabRole. Invocation mặc định trả 200 lúc 16:56:09 ngày 10/12/2026 (UTC+07). Request ID `91593a89-daca-4813-8914-25aa8394892e`. |
+| DetectLabels | Chạy thành công lúc 17:09:27 ngày 10/12/2026 (UTC+07). Nhãn gồm `Ball` và `Football`, cùng độ tin cậy 100%. Request ID `93383253-78f7-4e9d-b3c4-34957a93a2a8`. |
+| DetectModerationLabels | Chạy thành công lúc 17:10:27 (UTC+07). Ảnh thử trả danh sách rỗng ở ngưỡng 70%. Request ID `8799137c-5451-4702-97e8-2d67eeb9cbb9`. |
+| CloudWatch | Đã khớp Request ID của cả hai lần chạy Rekognition với log `rekognition_check` trong `/aws/lambda/imgshare-week1-check-f37b6ca1`. Hai log được ghi lúc 17:09:32.363 và 17:10:31.319 (UTC+07). |
+| Ảnh chụp có Account ID, Region và thời gian | Thư mục `evidence_tuan_1/` cạnh repo có ảnh thử Lambda, thuộc tính S3, hai kết quả Rekognition và ảnh CloudWatch `05_cloudwatch_rekognition.png`. |
+| Frontend S3 | `frontend/index.html` đã sẵn sàng để tải lên bucket frontend riêng tư và kiểm tra qua HTTPS bằng presigned GET. |
+| Chi phí và dọn tài nguyên | Learner Lab hiển thị `Used $0 of $50` lúc kiểm tra khoảng 17:34 ngày 10/12/2026 (UTC+07). Bucket ảnh, Lambda và log group thử đang chờ dọn. Tổng chi phí và video tối đa 10 phút thuộc bàn giao cuối đợt. |
 
 ## Worklog
 
