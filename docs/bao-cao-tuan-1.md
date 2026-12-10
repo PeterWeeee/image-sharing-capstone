@@ -14,10 +14,18 @@
 | --- | --- |
 | Tìm hiểu các dịch vụ | Đã xác định vai trò của S3, Lambda, API Gateway, Rekognition và DynamoDB trong kiến trúc ở mục 2. S3, Lambda và Rekognition đã được thử trực tiếp trên Learner Lab. |
 | Thiết kế và sơ đồ | Sơ đồ serverless nằm ở [`docs/kien-truc.md`](kien-truc.md) và mục 2 của báo cáo. Hợp đồng HTTP API và khóa DynamoDB nằm ở [`docs/api.md`](api.md). API Gateway, bảng DynamoDB và trigger S3 mới ở giai đoạn thiết kế. |
-| Thiết lập nền tảng | Phiên thực hành đã tạo hai bucket S3 riêng tư và một Lambda Python 3.13 dùng `LabRole` có sẵn. Bucket ảnh bật versioning và SSE-S3 theo nhật ký phiên thử. Phương án mạng dùng kết nối mặc định do Lambda quản lý. Hồ sơ chưa có minh chứng khảo sát VPC mặc định của tài khoản. |
-| Áp dụng tag | Nhật ký phiên thử ghi nhận `Project=ImageSharingCapstone` và `Owner=24110200-24110330` trên bucket ảnh và Lambda. Chưa có ảnh cấu hình tag của hai tài nguyên này. Trạng thái tag của bucket giao diện và log group chưa được ghi nhận. |
+| Thiết lập nền tảng | Phiên ngày 10/12 tạo hai bucket S3 riêng tư và kiểm thử Lambda. Phiên bổ sung ngày 11/12 xác nhận VPC mặc định đang hoạt động và kiểm tra cấu hình execution role `LabRole` trên Lambda thử. Xem mục 4. |
+| Áp dụng tag | Phiên bổ sung ngày 11/12 đọc lại hai tag `Project` và `Owner` trên hai bucket S3, Lambda và log group. Cả bốn tài nguyên thử được xóa sau kiểm tra. Xem mục 4. |
 
 ## 2. Kiến trúc dự kiến
+
+| Dịch vụ | Vai trò trong hệ thống |
+| --- | --- |
+| Amazon S3 | Lưu tệp giao diện, ảnh gốc và ảnh thu nhỏ. |
+| AWS Lambda | Cấp thông tin tải ảnh và URL đọc, điều phối kiểm duyệt và xử lý ảnh. |
+| Amazon API Gateway | Cung cấp HTTP API để bắt đầu tải ảnh, xem trạng thái và tìm ảnh. |
+| Amazon Rekognition | Kiểm duyệt nội dung và nhận diện đối tượng để tạo nhãn. |
+| Amazon DynamoDB | Lưu trạng thái, metadata và khóa truy vấn ảnh theo nhãn. |
 
 ```mermaid
 flowchart TB
@@ -57,10 +65,11 @@ flowchart TB
 
 ## 4. Tài nguyên, tag và chi phí
 
-- **VPC và IAM.** Lambda dùng `LabRole` của Learner Lab. Kết nối mặc định do Lambda quản lý đáp ứng luồng gọi S3 và Rekognition. Nhóm chưa tạo VPC riêng hoặc gắn Lambda vào VPC của tài khoản. Hạ tầng thử dùng các dịch vụ serverless và không phát sinh EC2 hoặc EBS. [Kết nối mạng Lambda](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html)
-- **Tag.** Quy ước của nhóm là `Project=ImageSharingCapstone` và `Owner=24110200-24110330`. Hồ sơ sẽ bổ sung ảnh hoặc đầu ra CLI thể hiện hai cặp khóa–giá trị trên tài nguyên được triển khai ở phiên tiếp theo.
+- **VPC và IAM.** Tại `us-east-1`, CloudShell xác nhận VPC mặc định `vpc-044280e17716ec0cf`, CIDR `172.31.0.0/16`, trạng thái `available`. Lambda Python 3.13 trong phiên bổ sung có execution role `LabRole` do Learner Lab cấp. Phiên này không tạo IAM user/role, VPC, EC2 hoặc EBS. Kiến trúc dùng kết nối mặc định do Lambda quản lý. [Kết nối mạng Lambda](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html)
+- **Tag.** CloudShell đọc lại `Project=ImageSharingCapstone` và `Owner=24110200-24110330` trên hai bucket S3 thử, Lambda thử và log group tương ứng của phiên bổ sung.
 - AWS Console xác nhận đã xóa Lambda thử, log group `/aws/lambda/imgshare-week1-check-f37b6ca1` và hai bucket thử sau khi dọn dữ liệu. [Xóa Lambda](week-1-evidence/08_cleanup_lambda.jpg) · [Xóa log group](week-1-evidence/09_cleanup_cloudwatch.jpg) · [Xóa bucket ảnh](week-1-evidence/10_cleanup_s3_media.jpg) · [Xóa bucket frontend](week-1-evidence/11_cleanup_s3_frontend.jpg)
-- Theo nhật ký, Learner Lab hiển thị `Used $0 of $50` khoảng 17:52 ngày 10/12/2026. Tổng chi phí thực tế và video demo tối đa 10 phút sẽ được ghi nhận khi bàn giao cuối đợt.
+- **Phiên xác minh bổ sung.** Ngày 11/12/2026 lúc 01:36:17–01:36:21 (UTC+07), AWS trả về mã thành công khi xóa cả bốn tài nguyên thử. Bản ghi chứa Account ID, Region, thời gian UTC, VPC ID, execution role, tag và mã phản hồi xóa. [Ảnh CloudShell](week-1-evidence/12_foundation_cloudshell.png) · [Bản ghi CloudShell](week-1-evidence/12_foundation_cloudshell.txt)
+- **Chi phí và bàn giao.** Learner Lab hiển thị `Used $0 of $50` khoảng 17:52 ngày 10/12/2026 (UTC+07). AWS Console hiển thị `$0.00` cho tháng hiện tại tại thời điểm chụp minh chứng bổ sung. Nhóm sẽ tổng hợp chi phí cuối đợt và bàn giao video demo tối đa 10 phút.
 
 ## 5. Nhật ký công việc (worklog)
 
@@ -82,7 +91,7 @@ Thời lượng trong bảng được phân bổ theo nhiệm vụ tuần 1 củ
 | Công cụ AI | OpenAI ChatGPT, trợ lý Codex. |
 | Phiên bản / model | GPT-6 cho lần rà soát và biên tập báo cáo. Model cụ thể của các lượt hỗ trợ trước đó chưa được ghi lại trong hồ sơ. |
 | Prompt đã dùng | Bản tổng hợp và chuẩn hóa từ các yêu cầu của nhóm, trình bày bên dưới. |
-| Nội dung AI tạo ra | Đề xuất kiến trúc và sơ đồ Mermaid, hợp đồng API và cấu trúc khóa DynamoDB, mã Lambda thử bằng Python, hai test event JSON, trang HTML tối giản và bản thảo báo cáo. AI cũng hỗ trợ thao tác kiểm thử trên Console, lưu ảnh và đối chiếu log trong phiên Learner Lab. |
+| Nội dung AI tạo ra | Đề xuất kiến trúc và sơ đồ Mermaid, hợp đồng API và cấu trúc khóa DynamoDB, mã Lambda thử bằng Python, hai test event JSON, trang HTML tối giản và bản thảo báo cáo. AI cũng hỗ trợ thao tác kiểm thử trên Console, lưu ảnh, đối chiếu log và soạn script kiểm tra cấu hình nền tảng qua CloudShell. |
 | Phần sinh viên đã sửa / hoàn thiện | Nguyễn Trí Thái xác định phạm vi dịch vụ và giới hạn sử dụng Learner Lab, cung cấp ảnh mẫu, yêu cầu lưu minh chứng và rà lại cách trình bày báo cáo theo tiêu chí chấm. Hồ sơ hiện có chưa ghi nhận các chỉnh sửa mã riêng của từng thành viên. |
 
 **Prompt đã dùng (bản tổng hợp và chuẩn hóa)**
@@ -91,9 +100,26 @@ Thời lượng trong bảng được phân bổ theo nhiệm vụ tuần 1 củ
 
 Kết quả ở mục 3 được ghi nhận từ phiên chạy thực tế trên Learner Lab. Khi vấn đáp, từng thành viên cần giải thích được cấu hình, quyền `LabRole`, URL ký sẵn, mã Lambda và kết quả Rekognition.
 
-## 7. Công việc tiếp theo
+## 7. Kết luận và kế hoạch tuần 2
 
-- Bổ sung minh chứng VPC mặc định, cấu hình `LabRole` và tag khi thực hành phiên tiếp theo.
-- Triển khai API Gateway, bảng DynamoDB và trigger S3 cho Lambda xử lý ảnh. Kiểm thử một lượt từ yêu cầu tải ảnh đến truy vấn ảnh đã duyệt trên Learner Lab.
+### 7.1. Kết luận tuần 1
 
-**Mã nguồn và tài liệu trên Git** · [Kho mã nguồn riêng tư](https://github.com/PeterWeeee/image-sharing-capstone) · [Mã Lambda thử](https://github.com/PeterWeeee/image-sharing-capstone/blob/main/lambda/lambda_function.py) · [Bản ghi dọn tài nguyên tại commit `1a1ab97`](https://github.com/PeterWeeee/image-sharing-capstone/commit/1a1ab97)
+Nhóm đã hoàn thành thiết kế kiến trúc và hợp đồng API. Phiên thử đầu xác nhận Lambda gọi được hai tác vụ Rekognition trên ảnh S3 và ghi kết quả vào CloudWatch. Phiên bổ sung xác nhận VPC mặc định, cấu hình `LabRole` và hai tag trên các tài nguyên thử. Các tài nguyên thử của cả hai phiên đã được dọn.
+
+### 7.2. Kế hoạch tuần 2
+
+| Phụ trách | Công việc | Kết quả dự kiến |
+| --- | --- | --- |
+| Nguyễn Tất Đô | Tích hợp API Gateway với Lambda cấp thông tin tải ảnh. Cấu hình trigger S3, kiểm duyệt, nhận diện và tạo ảnh thu nhỏ. | Ảnh tải được lên S3 và kích hoạt Lambda xử lý. Có log hoặc ảnh Console cho các ca thử. |
+| Nguyễn Trí Thái | Tạo bảng DynamoDB, thử ghi và truy vấn metadata. Kết nối giao diện tải ảnh, xem trạng thái và tìm theo nhãn. | Truy vấn trả về ảnh đã duyệt. Giao diện hiển thị trạng thái và kết quả tìm kiếm. |
+| Cả nhóm | Kiểm thử một lượt từ tải ảnh đến tìm ảnh trên Learner Lab, lưu minh chứng và dọn tài nguyên thử. | Có kết quả tích hợp và hướng dẫn thực hiện lại trên GitHub. |
+
+## 8. Danh mục minh chứng
+
+| Hạng mục | Liên kết |
+| --- | --- |
+| Hồ sơ dự án và lịch sử chỉnh sửa | [Repository](https://github.com/PeterWeeee/image-sharing-capstone) · [Lịch sử commit](https://github.com/PeterWeeee/image-sharing-capstone/commits/main/) |
+| Thiết kế | [Sơ đồ kiến trúc](kien-truc.md) · [Hợp đồng API và khóa DynamoDB](api.md) |
+| Mã nguồn thử | [Lambda](../lambda/lambda_function.py) · [Test event](../lambda/events/) · [Frontend](../frontend/index.html) |
+| Kết quả chạy, cấu hình nền tảng và dọn tài nguyên | [Thư mục minh chứng](week-1-evidence/) · [Ảnh CloudShell](week-1-evidence/12_foundation_cloudshell.png) · [Bản ghi CloudShell](week-1-evidence/12_foundation_cloudshell.txt) |
+| Nguồn dữ liệu thử | [Thông tin tác giả và giấy phép ảnh](nguon-anh.md) |
