@@ -1,0 +1,12 @@
+Account: 794351490850 | Region: us-east-1 | UTC: 2026-12-10T18:36:17+00:00
+Default VPC: vpc-044280e17716ec0cf 172.31.0.0/16 True available
+Existing role: arn:aws:iam::794351490850:role/LabRole
+S3 imgshare-w1-media-0b432d6d [{"Key": "Project", "Value": "ImageSharingCapstone"}, {"Key": "Owner", "Value": "24110200-24110330"}]
+S3 imgshare-w1-web-0b432d6d [{"Key": "Project", "Value": "ImageSharingCapstone"}, {"Key": "Owner", "Value": "24110200-24110330"}]
+Lambda imgshare-w1-proof-0b432d6d {"Role": "arn:aws:iam::794351490850:role/LabRole", "Runtime": "python3.13", "Tags": {"Owner": "24110200-24110330", "Project": "ImageSharingCapstone"}}
+Log group /aws/lambda/imgshare-w1-proof-0b432d6d {"Owner": "24110200-24110330", "Project": "ImageSharingCapstone"}
+DELETED Log group /aws/lambda/imgshare-w1-proof-0b432d6d | HTTP 200
+DELETED Lambda imgshare-w1-proof-0b432d6d | HTTP 204
+DELETED S3 bucket imgshare-w1-web-0b432d6d | HTTP 204
+DELETED S3 bucket imgshare-w1-media-0b432d6d | HTTP 204
+Finished UTC: 2026-12-10T18:36:21+00:00 | Errors: 0
