@@ -1,0 +1,5 @@
+{
+  "operation": "labels",
+  "bucket": "REPLACE_WITH_LAB_BUCKET",
+  "key": "originals/football.jpg"
+}
