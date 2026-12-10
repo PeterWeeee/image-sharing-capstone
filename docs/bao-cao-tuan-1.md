@@ -63,6 +63,8 @@ flowchart TB
 
 **Nguồn ảnh thử.** `football.jpg` là bản *Football Pallo valmiina-cropped.jpg*. Christopher Bruno chụp ảnh gốc và Sir James thực hiện bản cắt. Bản lưu dùng để thử có SHA-1 trùng với bản trên Wikimedia Commons, và MD5 trùng với ETag hiển thị của object thử. Nhóm sử dụng ảnh theo giấy phép CC BY-SA 3.0. [Trang nguồn và ghi công](https://commons.wikimedia.org/wiki/File:Football_Pallo_valmiina-cropped.jpg) · [Giấy phép CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
 
+**Hỗ trợ thao tác trong phiên thực hành.** Codex hỗ trợ chạy các bước thử trên AWS Console và CloudShell, lưu minh chứng và cập nhật hồ sơ trên GitHub theo yêu cầu của nhóm. Mục 5 ghi người phụ trách từng mảng công việc.
+
 ## 4. Tài nguyên, tag và chi phí
 
 - **VPC và IAM.** Tại `us-east-1`, CloudShell xác nhận VPC mặc định `vpc-044280e17716ec0cf`, CIDR `172.31.0.0/16`, trạng thái `available`. Lambda Python 3.13 trong phiên bổ sung có execution role `LabRole` do Learner Lab cấp. Phiên này không tạo IAM user/role, VPC, EC2 hoặc EBS. Kiến trúc dùng kết nối mặc định do Lambda quản lý. [Kết nối mạng Lambda](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html)
@@ -73,14 +75,12 @@ flowchart TB
 
 ## 5. Nhật ký công việc (worklog)
 
-Thời lượng trong bảng được phân bổ theo nhiệm vụ tuần 1 của từng thành viên.
-
-| Sinh viên | Buổi | Vai trò và nhiệm vụ theo phân công | Phân bổ |
+| Thành viên | Mảng phụ trách | Nội dung theo phân công | Thời lượng |
 | --- | --- | --- | ---: |
-| Nguyễn Tất Đô (24110200) | 1 | Rà môi trường Learner Lab, Region, LabRole và kế hoạch khảo sát VPC (1 giờ). Chuẩn bị cấu hình bucket ảnh, versioning, tag và ca thử presigned GET (1,5 giờ). Tìm hiểu và chuẩn bị kiểm thử Lambda, CloudWatch (1,5 giờ). | 4 giờ |
-| Nguyễn Tất Đô (24110200) | 2 | Chuẩn bị và đối chiếu hai ca thử Rekognition (1,5 giờ). Thiết kế luồng upload, trigger S3 và xử lý ảnh (1 giờ). Ghi cấu hình để dựng lại (0,5 giờ). Rà minh chứng và quy trình dọn tài nguyên (1 giờ). | 4 giờ |
-| Nguyễn Trí Thái (24110330) | 1 | Tìm hiểu luồng S3, Lambda, Rekognition, DynamoDB và điểm tích hợp API Gateway (1 giờ). Phác giao diện tải ảnh và tìm theo nhãn (1,5 giờ). Chuẩn bị repo Git và tài liệu nguồn ảnh (1 giờ). Kiểm tra tệp frontend trên S3 (0,5 giờ). | 4 giờ |
-| Nguyễn Trí Thái (24110330) | 2 | Hoàn thiện sơ đồ kiến trúc (1 giờ). Thiết kế khóa DynamoDB, trạng thái ảnh và hợp đồng API (1 giờ). Chuẩn bị các ca kiểm thử và công việc tuần 2 (1 giờ). Đối chiếu minh chứng, tài liệu và việc dọn tài nguyên (1 giờ). | 4 giờ |
+| Nguyễn Tất Đô (24110200) | Hạ tầng AWS | Rà Region, VPC mặc định và quyền của `LabRole` (1 giờ). Phụ trách cấu hình S3, Lambda và các tag `Project`/`Owner` (2 giờ). Đối chiếu cấu hình nền tảng với minh chứng (1 giờ). | 4 giờ |
+| Nguyễn Tất Đô (24110200) | Xử lý ảnh và kiểm thử trên AWS | Chuẩn bị mã Lambda và các ca thử gắn nhãn, kiểm duyệt bằng Rekognition (2 giờ). Kiểm tra kết quả các lần gọi Lambda và log CloudWatch (1 giờ). Phụ trách rà và dọn tài nguyên sau kiểm thử (1 giờ). | 4 giờ |
+| Nguyễn Trí Thái (24110330) | Thiết kế hệ thống và giao diện | Hoàn thiện sơ đồ, luồng upload và xử lý ảnh (1,5 giờ). Xác định hợp đồng API, trạng thái ảnh và khóa DynamoDB (1,5 giờ). Chuẩn bị giao diện thử và đối chiếu kết quả hiển thị từ S3 (1 giờ). | 4 giờ |
+| Nguyễn Trí Thái (24110330) | GitHub, dữ liệu thử và báo cáo | Chọn ảnh thử, ghi nguồn và giấy phép (1 giờ). Sắp xếp mã, test event, tài liệu và minh chứng trên GitHub (1,5 giờ). Tổng hợp kết quả, worklog và các mục bàn giao trong báo cáo (1,5 giờ). | 4 giờ |
 
 **Tổng thời lượng theo phân công** · Nguyễn Tất Đô 8 giờ, Nguyễn Trí Thái 8 giờ.
 
@@ -88,17 +88,17 @@ Thời lượng trong bảng được phân bổ theo nhiệm vụ tuần 1 củ
 
 | Thông tin | Khai báo |
 | --- | --- |
-| Công cụ AI | OpenAI ChatGPT, trợ lý Codex. |
+| Công cụ AI | OpenAI ChatGPT. Phần hỗ trợ thao tác qua Codex được ghi tại mục 3. |
 | Phiên bản / model | GPT-6 cho lần rà soát và biên tập báo cáo. Model cụ thể của các lượt hỗ trợ trước đó chưa được ghi lại trong hồ sơ. |
-| Prompt đã dùng | Bản tổng hợp và chuẩn hóa từ các yêu cầu của nhóm, trình bày bên dưới. |
-| Nội dung AI tạo ra | Đề xuất kiến trúc và sơ đồ Mermaid, hợp đồng API và cấu trúc khóa DynamoDB, mã Lambda thử bằng Python, hai test event JSON, trang HTML tối giản và bản thảo báo cáo. AI cũng hỗ trợ thao tác kiểm thử trên Console, lưu ảnh, đối chiếu log và soạn script kiểm tra cấu hình nền tảng qua CloudShell. |
-| Phần sinh viên đã sửa / hoàn thiện | Nguyễn Trí Thái xác định phạm vi dịch vụ và giới hạn sử dụng Learner Lab, cung cấp ảnh mẫu, yêu cầu lưu minh chứng và rà lại cách trình bày báo cáo theo tiêu chí chấm. Hồ sơ hiện có chưa ghi nhận các chỉnh sửa mã riêng của từng thành viên. |
+| Prompt đã dùng | Bản tổng hợp các yêu cầu về giải thích, gợi ý thiết kế và soạn mẫu ở dưới. |
+| Nội dung AI gợi ý hoặc soạn nháp | Giải thích vai trò các dịch vụ AWS và cách dùng `LabRole`. Gợi ý kiến trúc serverless, sơ đồ Mermaid, hợp đồng API và khóa DynamoDB. Soạn mã Lambda, test event JSON, HTML và lệnh kiểm tra mẫu. Gợi ý cách đọc log và kiểm tra tag, soạn nháp báo cáo. |
+| Phần sinh viên đã sửa / hoàn thiện | Nguyễn Trí Thái xác định phạm vi Learner Lab, cung cấp ảnh thử và rà yêu cầu minh chứng, bố cục báo cáo. Nguyễn Tất Đô phụ trách mảng hạ tầng và xử lý ảnh. Nguyễn Trí Thái phụ trách mảng thiết kế, giao diện, GitHub và tổng hợp báo cáo theo phân công ở mục 5. |
 
-**Prompt đã dùng (bản tổng hợp và chuẩn hóa)**
+**Prompt đã dùng (tổng hợp phần trao đổi về nội dung)**
 
-> Hỗ trợ tuần 1 của đề tài chia sẻ ảnh trên AWS Academy Learner Lab cho nhóm hai sinh viên. Giải thích vai trò của S3, Lambda, API Gateway, Rekognition và DynamoDB. Đề xuất kiến trúc serverless, vẽ sơ đồ luồng tải ảnh, kiểm duyệt, gắn nhãn và truy vấn, đồng thời mô tả hợp đồng API và khóa dữ liệu. Chuẩn bị hạ tầng thử tại `us-east-1`, rà VPC mặc định ở chế độ chỉ xem, dùng `LabRole` có sẵn, tạo bucket S3 riêng tư và áp dụng tag `Project`/`Owner`. Chuẩn bị mã Lambda và sự kiện để thử hai tác vụ Rekognition với ảnh có quyền sử dụng. Ghi kết quả chạy thực tế, lưu minh chứng có Account ID, Region và thời gian, rồi dọn tài nguyên thử và ghi mức chi phí hiển thị. Soạn báo cáo Markdown cho giảng viên, kèm worklog từng thành viên, mã nguồn trên Git và khai báo AI theo phạm vi hỗ trợ.
+> Giải thích vai trò của S3, Lambda, API Gateway, Rekognition và DynamoDB trong ứng dụng chia sẻ ảnh. Gợi ý kiến trúc serverless, sơ đồ luồng xử lý, trạng thái ảnh, hợp đồng API và cấu trúc khóa DynamoDB. Đưa mẫu Lambda, test event JSON và trang HTML đơn giản để nhóm tham khảo. Hướng dẫn cách kiểm tra VPC mặc định, `LabRole`, tag và log CloudWatch trong giới hạn của Learner Lab. Gợi ý bố cục báo cáo tuần 1 và các minh chứng cần ghi lại.
 
-Kết quả ở mục 3 được ghi nhận từ phiên chạy thực tế trên Learner Lab. Khi vấn đáp, từng thành viên cần giải thích được cấu hình, quyền `LabRole`, URL ký sẵn, mã Lambda và kết quả Rekognition.
+Khi vấn đáp, mỗi thành viên chịu trách nhiệm giải thích thiết kế, cấu hình và kết quả thuộc mảng được phân công.
 
 ## 7. Kết luận và kế hoạch tuần 2
 
