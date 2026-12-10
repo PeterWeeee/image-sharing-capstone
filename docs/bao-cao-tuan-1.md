@@ -25,8 +25,8 @@ Phác thảo kiến trúc chia sẻ ảnh, xác minh truy cập S3 qua presigned
 | DetectModerationLabels | Chạy thành công lúc 17:10:27 (UTC+07). Ảnh thử trả danh sách rỗng ở ngưỡng 70%. Request ID `8799137c-5451-4702-97e8-2d67eeb9cbb9`. |
 | CloudWatch | Đã khớp Request ID của cả hai lần chạy Rekognition với log `rekognition_check` trong `/aws/lambda/imgshare-week1-check-f37b6ca1`. Hai log được ghi lúc 17:09:32.363 và 17:10:31.319 (UTC+07). |
 | Ảnh chụp có Account ID, Region và thời gian | Thư mục `evidence_tuan_1/` cạnh repo có ảnh thử Lambda, thuộc tính S3, hai kết quả Rekognition và ảnh CloudWatch `05_cloudwatch_rekognition.png`. |
-| Frontend S3 | `frontend/index.html` đã sẵn sàng để tải lên bucket frontend riêng tư và kiểm tra qua HTTPS bằng presigned GET. |
-| Chi phí và dọn tài nguyên | Learner Lab hiển thị `Used $0 of $50` lúc kiểm tra khoảng 17:34 ngày 10/12/2026 (UTC+07). Bucket ảnh, Lambda và log group thử đang chờ dọn. Tổng chi phí và video tối đa 10 phút thuộc bàn giao cuối đợt. |
+| Frontend S3 | Đã tải `frontend/index.html` lên `s3://imgshare-web-w1-f37b6ca1/index.html` trong `us-east-1` lúc 17:41:13 ngày 10/12/2026 (UTC+07). S3 lưu `Content-Type: text/html`. Presigned GET 5 phút hiển thị tiêu đề và nội dung trang trong Brave. URL trực tiếp trả `AccessDenied`. |
+| Chi phí và dọn tài nguyên | Learner Lab hiển thị `Used $0 of $50` lúc kiểm tra khoảng 17:34 ngày 10/12/2026 (UTC+07). Hai bucket S3, Lambda và log group thử đang chờ dọn. Tổng chi phí và video tối đa 10 phút thuộc bàn giao cuối đợt. |
 
 ## Worklog
 
