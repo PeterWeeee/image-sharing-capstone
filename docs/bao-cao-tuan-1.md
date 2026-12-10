@@ -64,7 +64,7 @@ flowchart TB
 
 ## 5. Nhật ký công việc (worklog)
 
-Thời lượng được tổng hợp theo phân công và khối lượng công việc tuần 1. Ảnh Console và lịch sử Git xác nhận các mốc công việc của nhóm. Hồ sơ hiện có chưa đủ căn cứ để xác nhận tổng giờ làm thực tế của từng thành viên.
+Thời lượng trong bảng được phân bổ theo nhiệm vụ tuần 1 của từng thành viên.
 
 | Sinh viên | Buổi | Vai trò và nhiệm vụ theo phân công | Phân bổ |
 | --- | --- | --- | ---: |
