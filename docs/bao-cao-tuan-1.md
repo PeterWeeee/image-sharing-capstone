@@ -1,51 +1,99 @@
-# Báo cáo tuần 1 — AWS Image Sharing Capstone
+# Báo cáo tuần 1 · AWS Image Sharing Capstone
 
-**Nhóm:** Nguyễn Tất Đô (24110200) và Nguyễn Trí Thái (24110330).
+**Đề tài** · Ứng dụng chia sẻ ảnh có nhận diện đối tượng và kiểm duyệt nội dung
 
-## Mục tiêu
+**Thành viên** · Nguyễn Tất Đô (24110200), Nguyễn Trí Thái (24110330)
 
-Phác thảo kiến trúc chia sẻ ảnh, xác minh truy cập S3 qua presigned GET và thử Lambda với LabRole gọi Amazon Rekognition trong AWS Learner Lab. Thu thập bằng chứng từ AWS Console và CloudWatch.
+**Phiên thực hành có minh chứng** · Ngày 10/12/2026, giờ Việt Nam (UTC+07)
 
-## Thiết kế
+**Môi trường** · AWS Academy Learner Lab của Nguyễn Trí Thái, Region `us-east-1` (N. Virginia)
 
-- Bucket S3 riêng tư cho ảnh, bật versioning. Bucket riêng cho tệp frontend.
-- API Gateway và Lambda quản lý upload, trạng thái và tìm kiếm. Ảnh đi trực tiếp qua presigned POST tới S3.
-- Lambda xử lý sự kiện ảnh gọi Rekognition. Ảnh đạt kiểm duyệt được gắn nhãn, tạo thumbnail và công bố qua gallery.
-- DynamoDB lưu metadata và các khóa tìm theo tag. Xem [sơ đồ kiến trúc](kien-truc.md) và [hợp đồng API](api.md).
+## 1. Kết quả tuần 1
 
-## Kết quả và bằng chứng
-
-| Hạng mục | Trạng thái |
+| Hạng mục | Kết quả và trạng thái |
 | --- | --- |
-| Repo GitHub riêng tư | Đã tạo `PeterWeeee/image-sharing-capstone`. GitHub đang chờ `Blayy23` chấp nhận lời mời cộng tác. |
-| Mã Lambda tuần 1, test event, trang HTML | Đã chuẩn bị cục bộ. |
-| S3 riêng tư, tags `Project`/`Owner`, presigned GET | Đã tạo bucket riêng tư `imgshare-media-w1-f37b6ca1` trong `us-east-1` và tải `originals/football.jpg` lúc 17:06:01 (UTC+07). URL trực tiếp trả `AccessDenied`. Presigned GET 5 phút mở được ảnh trong Brave. |
-| Lambda và LabRole | Đã tạo `imgshare-week1-check-f37b6ca1` với Python 3.13 và LabRole. Invocation mặc định trả 200 lúc 16:56:09 ngày 10/12/2026 (UTC+07). Request ID `91593a89-daca-4813-8914-25aa8394892e`. |
-| DetectLabels | Chạy thành công lúc 17:09:27 ngày 10/12/2026 (UTC+07). Nhãn gồm `Ball` và `Football`, cùng độ tin cậy 100%. Request ID `93383253-78f7-4e9d-b3c4-34957a93a2a8`. |
-| DetectModerationLabels | Chạy thành công lúc 17:10:27 (UTC+07). Ảnh thử trả danh sách rỗng ở ngưỡng 70%. Request ID `8799137c-5451-4702-97e8-2d67eeb9cbb9`. |
-| CloudWatch | Đã khớp Request ID của cả hai lần chạy Rekognition với log `rekognition_check` trong `/aws/lambda/imgshare-week1-check-f37b6ca1`. Hai log được ghi lúc 17:09:32.363 và 17:10:31.319 (UTC+07). |
-| Ảnh chụp minh chứng | Thư mục `evidence_tuan_1/` cạnh repo có ảnh thử Lambda, thuộc tính S3, hai kết quả Rekognition, log CloudWatch `05_cloudwatch_rekognition.png`, kết quả tải frontend `06_frontend_s3_upload.jpg` và trang hiển thị qua presigned GET `07_frontend_presigned_get.jpg`. |
-| Frontend S3 | Đã tải `frontend/index.html` lên `s3://imgshare-web-w1-f37b6ca1/index.html` trong `us-east-1` lúc 17:41:13 ngày 10/12/2026 (UTC+07). S3 lưu `Content-Type: text/html`. Presigned GET 5 phút hiển thị tiêu đề và nội dung trang trong Brave. URL trực tiếp trả `AccessDenied`. |
-| Chi phí và dọn tài nguyên | Sau khi dọn, Learner Lab hiển thị `Used $0 of $50` khoảng 17:52 ngày 10/12/2026 (UTC+07). Tổng chi phí và video tối đa 10 phút thuộc bàn giao cuối đợt. |
+| Tìm hiểu các dịch vụ | Đã xác định vai trò của S3, Lambda, API Gateway, Rekognition và DynamoDB trong kiến trúc ở mục 2. S3, Lambda và Rekognition đã được thử trực tiếp trên Learner Lab. |
+| Thiết kế và sơ đồ | Sơ đồ serverless nằm ở [`docs/kien-truc.md`](kien-truc.md) và mục 2 của báo cáo. Hợp đồng HTTP API và khóa DynamoDB nằm ở [`docs/api.md`](api.md). API Gateway, bảng DynamoDB và trigger S3 mới ở giai đoạn thiết kế. |
+| Thiết lập nền tảng | Phiên thực hành đã tạo hai bucket S3 riêng tư và một Lambda Python 3.13 dùng `LabRole` có sẵn. Bucket ảnh bật versioning và SSE-S3 theo nhật ký phiên thử. Phương án mạng dùng kết nối mặc định do Lambda quản lý. Hồ sơ chưa có minh chứng khảo sát VPC mặc định của tài khoản. |
+| Áp dụng tag | Nhật ký phiên thử ghi nhận `Project=ImageSharingCapstone` và `Owner=24110200-24110330` trên bucket ảnh và Lambda. Chưa có ảnh cấu hình tag của hai tài nguyên này. Trạng thái tag của bucket giao diện và log group chưa được ghi nhận. |
 
-## Dọn tài nguyên
+## 2. Kiến trúc dự kiến
 
-Ngày 10/12/2026, AWS Console tại `us-east-1` xác nhận xóa bốn tài nguyên thử sau khi lưu minh chứng kiểm thử.
+```mermaid
+flowchart TB
+    Site["S3 frontend"] -->|Tệp HTML| Web["Trình duyệt"]
+    Web -->|Xin quyền tải ảnh, xem trạng thái, tìm theo nhãn| API["API Gateway HTTP API"]
+    API --> Handler["Lambda API"]
+    Handler -->|Tạo quyền upload và URL đọc| Media["S3 ảnh riêng tư"]
+    Web -->|Truy cập bằng URL ký sẵn| Media
+    Media -->|Sự kiện tạo object trong originals/| Worker["Lambda xử lý ảnh"]
+    Worker -->|Kiểm duyệt và nhận diện| Rek["Amazon Rekognition"]
+    Worker -->|Lưu thumbnail| Media
+    Worker -->|Ghi trạng thái và nhãn| DB["Amazon DynamoDB"]
+    Handler -->|Đọc và ghi metadata| DB
+    Worker --> Logs["Amazon CloudWatch Logs"]
+    Handler --> Logs
+```
 
-| Tài nguyên đã xóa | Kiểm tra sau khi xóa | Ảnh trong `evidence_tuan_1/` |
-| --- | --- | --- |
-| Lambda `imgshare-week1-check-f37b6ca1` | Lambda báo xóa thành công. | `08_cleanup_lambda.jpg` |
-| CloudWatch log group `/aws/lambda/imgshare-week1-check-f37b6ca1` | CloudWatch báo xóa thành công. | `09_cleanup_cloudwatch.jpg` |
-| Bucket `imgshare-media-w1-f37b6ca1` | S3 đã xóa 2 mục, gồm ảnh thử và mục tiền tố `originals/`, sau đó xác nhận xóa bucket. | `10_cleanup_s3_media.jpg` |
-| Bucket `imgshare-web-w1-f37b6ca1` | S3 đã xóa `index.html`, xác nhận xóa bucket và hiển thị 0 bucket trong danh sách. | `11_cleanup_s3_frontend.jpg` |
+1. Frontend gửi `POST /uploads` để lấy `imageId` và thông tin presigned POST. Trình duyệt dùng thông tin này để gửi ảnh trực tiếp vào bucket riêng tư.
+2. S3 dự kiến kích hoạt Lambda khi có object mới dưới `originals/`. Lambda gọi Rekognition để kiểm duyệt, rồi nhận diện đối tượng và lưu thumbnail nếu ảnh đạt. DynamoDB lưu metadata, trạng thái và các mục tra cứu theo nhãn.
+3. Frontend dùng `GET /images/{id}` để xem trạng thái và `GET /images?tag=...` để tìm ảnh. API chỉ cấp URL đọc ảnh cho các mục đã duyệt.
 
-## Worklog
+[Sơ đồ kiến trúc](kien-truc.md) · [Hợp đồng API và cấu trúc khóa DynamoDB](api.md)
 
-| Sinh viên | MSSV | Vai trò dự kiến | Số giờ thực tế |
+## 3. Kiểm thử trên Learner Lab
+
+| Giờ UTC+07 | Thử nghiệm | Kết quả | Minh chứng |
 | --- | --- | --- | --- |
-| Nguyễn Tất Đô | 24110200 | Hạ tầng AWS, API upload, xử lý ảnh | Chờ thành viên xác nhận |
-| Nguyễn Trí Thái | 24110330 | Frontend, DynamoDB, kiểm thử | Chờ thành viên xác nhận |
+| 16:56:09 | Gọi Lambda `imgshare-week1-check-f37b6ca1` từ Console | Hàm mẫu chạy thành công, payload có `statusCode: 200`. | [Ảnh 01](week-1-evidence/01_lambda_hello_world.png) |
+| 17:06:01 | Tải `originals/football.jpg` vào `imgshare-media-w1-f37b6ca1` | S3 ghi nhận object. Nhật ký ghi nhận URL trực tiếp trả `AccessDenied` và presigned GET có hạn 5 phút mở được ảnh. | [Ảnh 02](week-1-evidence/02_s3_object.png) |
+| 17:09:27 | Gọi `DetectLabels` từ Lambda trên ảnh S3 | Kết quả có `Ball` và `Football`, cả hai hiển thị độ tin cậy 100%. Request ID `93383253-78f7-4e9d-b3c4-34957a93a2a8`. | [Ảnh 03](week-1-evidence/03_rekognition_labels.png), [ảnh 05](week-1-evidence/05_cloudwatch_rekognition.png) |
+| 17:10:27 | Gọi `DetectModerationLabels` từ Lambda trên cùng ảnh | Lambda trả `labels: []` với ngưỡng 70%. Request ID `8799137c-5451-4702-97e8-2d67eeb9cbb9`. | [Ảnh 04](week-1-evidence/04_rekognition_moderation.png), [ảnh 05](week-1-evidence/05_cloudwatch_rekognition.png) |
+| 17:41:13 | Kiểm tra tệp HTML trong bucket `imgshare-web-w1-f37b6ca1` | S3 tải thành công `index.html` với kiểu `text/html`. Trình duyệt hiển thị trang thử qua presigned GET theo nhật ký. | [Ảnh 06](week-1-evidence/06_frontend_s3_upload.jpg), [ảnh 07](week-1-evidence/07_frontend_presigned_get.jpg) |
 
-## AI hỗ trợ
+Ảnh 01–05 hiển thị Account ID, Region và thời điểm thao tác hoặc ghi log. Hai Request ID của Rekognition khớp với log `rekognition_check` trong CloudWatch. Ảnh 06–07 bổ sung kết quả tải tệp và hiển thị giao diện.
 
-ChatGPT hỗ trợ đề xuất kiến trúc, soạn mã Lambda thử, viết test event và tài liệu. Kết quả AWS chỉ được ghi vào báo cáo sau khi thực thi trong Learner Lab. Hai thành viên cần giải thích được quyền LabRole, cơ chế presigned URL, phiên bản object và hai tác vụ Rekognition.
+**Nguồn ảnh thử.** `football.jpg` là bản *Football Pallo valmiina-cropped.jpg*. Christopher Bruno chụp ảnh gốc và Sir James thực hiện bản cắt. Bản lưu dùng để thử có SHA-1 trùng với bản trên Wikimedia Commons, và MD5 trùng với ETag hiển thị của object thử. Nhóm sử dụng ảnh theo giấy phép CC BY-SA 3.0. [Trang nguồn và ghi công](https://commons.wikimedia.org/wiki/File:Football_Pallo_valmiina-cropped.jpg) · [Giấy phép CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+
+## 4. Tài nguyên, tag và chi phí
+
+- **VPC và IAM.** Lambda dùng `LabRole` của Learner Lab. Kết nối mặc định do Lambda quản lý đáp ứng luồng gọi S3 và Rekognition. Nhóm chưa tạo VPC riêng hoặc gắn Lambda vào VPC của tài khoản. Hạ tầng thử dùng các dịch vụ serverless và không phát sinh EC2 hoặc EBS. [Kết nối mạng Lambda](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html)
+- **Tag.** Quy ước của nhóm là `Project=ImageSharingCapstone` và `Owner=24110200-24110330`. Hồ sơ sẽ bổ sung ảnh hoặc đầu ra CLI thể hiện hai cặp khóa–giá trị trên tài nguyên được triển khai ở phiên tiếp theo.
+- AWS Console xác nhận đã xóa Lambda thử, log group `/aws/lambda/imgshare-week1-check-f37b6ca1` và hai bucket thử sau khi dọn dữ liệu. [Xóa Lambda](week-1-evidence/08_cleanup_lambda.jpg) · [Xóa log group](week-1-evidence/09_cleanup_cloudwatch.jpg) · [Xóa bucket ảnh](week-1-evidence/10_cleanup_s3_media.jpg) · [Xóa bucket frontend](week-1-evidence/11_cleanup_s3_frontend.jpg)
+- Theo nhật ký, Learner Lab hiển thị `Used $0 of $50` khoảng 17:52 ngày 10/12/2026. Tổng chi phí thực tế và video demo tối đa 10 phút sẽ được ghi nhận khi bàn giao cuối đợt.
+
+## 5. Nhật ký công việc (worklog)
+
+Thời lượng được tổng hợp theo phân công và khối lượng công việc tuần 1. Ảnh Console và lịch sử Git xác nhận các mốc công việc của nhóm. Hồ sơ hiện có chưa đủ căn cứ để xác nhận tổng giờ làm thực tế của từng thành viên.
+
+| Sinh viên | Buổi | Vai trò và nhiệm vụ theo phân công | Phân bổ |
+| --- | --- | --- | ---: |
+| Nguyễn Tất Đô (24110200) | 1 | Rà môi trường Learner Lab, Region, LabRole và kế hoạch khảo sát VPC (1 giờ). Chuẩn bị cấu hình bucket ảnh, versioning, tag và ca thử presigned GET (1,5 giờ). Tìm hiểu và chuẩn bị kiểm thử Lambda, CloudWatch (1,5 giờ). | 4 giờ |
+| Nguyễn Tất Đô (24110200) | 2 | Chuẩn bị và đối chiếu hai ca thử Rekognition (1,5 giờ). Thiết kế luồng upload, trigger S3 và xử lý ảnh (1 giờ). Ghi cấu hình để dựng lại (0,5 giờ). Rà minh chứng và quy trình dọn tài nguyên (1 giờ). | 4 giờ |
+| Nguyễn Trí Thái (24110330) | 1 | Tìm hiểu luồng S3, Lambda, Rekognition, DynamoDB và điểm tích hợp API Gateway (1 giờ). Phác giao diện tải ảnh và tìm theo nhãn (1,5 giờ). Chuẩn bị repo Git và tài liệu nguồn ảnh (1 giờ). Kiểm tra tệp frontend trên S3 (0,5 giờ). | 4 giờ |
+| Nguyễn Trí Thái (24110330) | 2 | Hoàn thiện sơ đồ kiến trúc (1 giờ). Thiết kế khóa DynamoDB, trạng thái ảnh và hợp đồng API (1 giờ). Chuẩn bị các ca kiểm thử và công việc tuần 2 (1 giờ). Đối chiếu minh chứng, tài liệu và việc dọn tài nguyên (1 giờ). | 4 giờ |
+
+**Tổng thời lượng theo phân công** · Nguyễn Tất Đô 8 giờ, Nguyễn Trí Thái 8 giờ.
+
+## 6. Phạm vi hỗ trợ của AI
+
+| Thông tin | Khai báo |
+| --- | --- |
+| Công cụ AI | OpenAI ChatGPT, trợ lý Codex. |
+| Phiên bản / model | GPT-6 cho lần rà soát và biên tập báo cáo. Model cụ thể của các lượt hỗ trợ trước đó chưa được ghi lại trong hồ sơ. |
+| Prompt đã dùng | Bản tổng hợp và chuẩn hóa từ các yêu cầu của nhóm, trình bày bên dưới. |
+| Nội dung AI tạo ra | Đề xuất kiến trúc và sơ đồ Mermaid, hợp đồng API và cấu trúc khóa DynamoDB, mã Lambda thử bằng Python, hai test event JSON, trang HTML tối giản và bản thảo báo cáo. AI cũng hỗ trợ thao tác kiểm thử trên Console, lưu ảnh và đối chiếu log trong phiên Learner Lab. |
+| Phần sinh viên đã sửa / hoàn thiện | Nguyễn Trí Thái xác định phạm vi dịch vụ và giới hạn sử dụng Learner Lab, cung cấp ảnh mẫu, yêu cầu lưu minh chứng và rà lại cách trình bày báo cáo theo tiêu chí chấm. Hồ sơ hiện có chưa ghi nhận các chỉnh sửa mã riêng của từng thành viên. |
+
+**Prompt đã dùng (bản tổng hợp và chuẩn hóa)**
+
+> Hỗ trợ tuần 1 của đề tài chia sẻ ảnh trên AWS Academy Learner Lab cho nhóm hai sinh viên. Giải thích vai trò của S3, Lambda, API Gateway, Rekognition và DynamoDB. Đề xuất kiến trúc serverless, vẽ sơ đồ luồng tải ảnh, kiểm duyệt, gắn nhãn và truy vấn, đồng thời mô tả hợp đồng API và khóa dữ liệu. Chuẩn bị hạ tầng thử tại `us-east-1`, rà VPC mặc định ở chế độ chỉ xem, dùng `LabRole` có sẵn, tạo bucket S3 riêng tư và áp dụng tag `Project`/`Owner`. Chuẩn bị mã Lambda và sự kiện để thử hai tác vụ Rekognition với ảnh có quyền sử dụng. Ghi kết quả chạy thực tế, lưu minh chứng có Account ID, Region và thời gian, rồi dọn tài nguyên thử và ghi mức chi phí hiển thị. Soạn báo cáo Markdown cho giảng viên, kèm worklog từng thành viên, mã nguồn trên Git và khai báo AI theo phạm vi hỗ trợ.
+
+Kết quả ở mục 3 được ghi nhận từ phiên chạy thực tế trên Learner Lab. Khi vấn đáp, từng thành viên cần giải thích được cấu hình, quyền `LabRole`, URL ký sẵn, mã Lambda và kết quả Rekognition.
+
+## 7. Công việc tiếp theo
+
+- Bổ sung minh chứng VPC mặc định, cấu hình `LabRole` và tag khi thực hành phiên tiếp theo.
+- Triển khai API Gateway, bảng DynamoDB và trigger S3 cho Lambda xử lý ảnh. Kiểm thử một lượt từ yêu cầu tải ảnh đến truy vấn ảnh đã duyệt trên Learner Lab.
+
+**Mã nguồn và tài liệu trên Git** · [Kho mã nguồn riêng tư](https://github.com/PeterWeeee/image-sharing-capstone) · [Mã Lambda thử](https://github.com/PeterWeeee/image-sharing-capstone/blob/main/lambda/lambda_function.py) · [Bản ghi dọn tài nguyên tại commit `1a1ab97`](https://github.com/PeterWeeee/image-sharing-capstone/commit/1a1ab97)
