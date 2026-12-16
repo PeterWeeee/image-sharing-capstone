@@ -2,6 +2,16 @@
 
 Ứng dụng chia sẻ ảnh trên AWS Academy Learner Lab có chức năng kiểm duyệt, nhận diện đối tượng và tìm ảnh theo nhãn.
 
+## Hồ sơ tuần 2
+
+| Tài liệu | Nội dung |
+| --- | --- |
+| [Báo cáo tiến độ tuần 2](docs/bao-cao-tuan-2.md) | Kết quả triển khai thật trên Learner Lab (`us-east-1`, `LabRole`), worklog 50/50 và khai báo AI. |
+| [Minh chứng Tuần 2](docs/week-2-evidence) | 9 ảnh chụp CloudShell, API Gateway, DynamoDB, S3 Trigger, CloudWatch Logs, Frontend và xác nhận dọn tài nguyên. |
+| [Lambda API & Worker](lambda/) | `common.py`, `api_handler.py` (Presigned POST/GET, DynamoDB Query) và `worker_handler.py` (Pillow, Rekognition, TransactWriteItems). |
+| [Frontend](frontend/) | Giao diện web tĩnh (`index.html`, `styles.css`, `app.js`) upload trực tiếp lên S3 và tìm kiếm theo tag. |
+| [Script CloudShell](scripts/) & [Unit Tests](tests/) | `deploy_week2.sh`, `test_week2.sh`, `cleanup_week2.sh` và 15 unit test cục bộ. |
+
 ## Hồ sơ tuần 1
 
 | Tài liệu | Nội dung |

@@ -4,3 +4,9 @@ evidence/
 !.env.example
 __pycache__/
 *.pyc
+build/
+*.zip
+.pytest_cache/
+scripts/deploy_state.env
+scripts/*.jpg
+scripts/*.bin

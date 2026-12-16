@@ -1,0 +1,20 @@
+{
+  "Records": [
+    {
+      "eventVersion": "2.1",
+      "eventSource": "aws:s3",
+      "awsRegion": "us-east-1",
+      "eventName": "ObjectCreated:Post",
+      "s3": {
+        "bucket": {
+          "name": "isc-media-demo-bucket"
+        },
+        "object": {
+          "key": "originals/sample-image-id",
+          "size": 102400,
+          "versionId": "v1-sample"
+        }
+      }
+    }
+  ]
+}

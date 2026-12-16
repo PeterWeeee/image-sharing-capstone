@@ -2,10 +2,80 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <title>Image Sharing Capstone</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AWS Image Sharing Capstone</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <h1>Image Sharing Capstone</h1>
-  <p>Frontend thử nghiệm tuần 1.</p>
+  <header class="site-header">
+    <div class="container">
+      <h1>Image Sharing Capstone</h1>
+      <p class="subtitle">Upload ảnh, kiểm duyệt nội dung, gắn nhãn tự động bằng Amazon Rekognition và tìm kiếm theo tag</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card" aria-labelledby="config-heading">
+      <h2 id="config-heading">Cấu hình kết nối phiên lab</h2>
+      <p class="hint">Thông tin được lưu tạm trong phiên trình duyệt hiện tại và không lưu cứng trong mã nguồn.</p>
+      <div class="grid-2">
+        <div class="field">
+          <label for="apiBaseUrl">API Base URL</label>
+          <input id="apiBaseUrl" type="url" placeholder="https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="uploadCode">Mã upload demo</label>
+          <input id="uploadCode" type="password" placeholder="Nhập mã upload của phiên hiện tại" autocomplete="off">
+        </div>
+      </div>
+      <div class="actions">
+        <button id="saveConfigBtn" type="button" class="btn btn-secondary">Lưu cấu hình phiên</button>
+        <span id="configStatus" class="status-text" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="upload-heading">
+      <h2 id="upload-heading">Tải ảnh lên</h2>
+      <form id="uploadForm" class="upload-form">
+        <div class="field">
+          <label for="fileInput">Chọn ảnh JPEG hoặc PNG (tối đa 5 MiB, cạnh từ 80 đến 4096 px)</label>
+          <input id="fileInput" type="file" accept="image/jpeg,image/png">
+        </div>
+        <div id="fileMeta" class="file-meta">Chưa chọn tệp ảnh nào.</div>
+        <div class="actions">
+          <button id="uploadBtn" type="submit" class="btn btn-primary">Upload và xử lý ảnh</button>
+        </div>
+      </form>
+
+      <div id="uploadResult" class="upload-result hidden" aria-live="polite">
+        <div class="result-header">
+          <span><strong>Mã ảnh:</strong> <code id="resultImageId"></code></span>
+          <span id="resultBadge" class="badge">PENDING</span>
+        </div>
+        <p id="resultMessage" class="hint"></p>
+        <div id="resultTags" class="tag-list"></div>
+        <div id="resultPreview" class="preview-box hidden">
+          <a id="resultOriginalLink" href="#" target="_blank" rel="noopener noreferrer">
+            <img id="resultThumb" alt="Thumbnail ảnh vừa upload">
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="gallery-heading">
+      <div class="gallery-header">
+        <h2 id="gallery-heading">Thư viện ảnh đã duyệt</h2>
+        <div class="search-bar">
+          <input id="tagSearchInput" type="text" placeholder="Nhập tag cần tìm, ví dụ: ball">
+          <button id="searchBtn" type="button" class="btn btn-primary">Tìm theo tag</button>
+          <button id="showAllBtn" type="button" class="btn btn-secondary">Xem tất cả</button>
+        </div>
+      </div>
+      <p id="galleryStatus" class="hint" role="status"></p>
+      <div id="galleryGrid" class="gallery-grid"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>

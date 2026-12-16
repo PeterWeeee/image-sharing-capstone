@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "routeKey": "POST /uploads",
+  "rawPath": "/uploads",
+  "headers": {
+    "content-type": "application/json",
+    "x-upload-code": "REPLACE_WITH_SESSION_UPLOAD_CODE"
+  },
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/uploads"
+    }
+  },
+  "body": "{\"contentType\":\"image/jpeg\"}",
+  "isBase64Encoded": false
+}
