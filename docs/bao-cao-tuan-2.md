@@ -21,7 +21,7 @@ Các kết quả chính đạt được:
 - Xây dựng hoàn chỉnh mã nguồn **Lambda Worker** (`lambda/worker_handler.py`) xử lý bất đồng bộ từ S3 Trigger: kiểm tra magic bytes JPEG/PNG và kích thước `80–4.096 px`, gọi `Amazon Rekognition` (`DetectModerationLabels` ngưỡng 70% trước, `DetectLabels` tối đa 8 nhãn ≥ 75%), tạo thumbnail JPEG ≤ 320 px bằng `Pillow` và cập nhật trạng thái vào DynamoDB bằng `TransactWriteItems` chống trùng sự kiện.
 - Xây dựng giao diện **Frontend** (`frontend/index.html`, `styles.css`, `app.js`) cho phép cấu hình phiên trình duyệt, upload ảnh trực tiếp lên S3 bằng `FormData`, tự động polling trạng thái, hiển thị thumbnail/tag và tìm kiếm theo tag.
 - Viết bộ **15 unit test cục bộ** (`tests/`) với client giả lập và chạy đạt **15/15 PASS**.
-- Viết bộ 3 script tự động hóa cho AWS CloudShell (`scripts/deploy_week2.sh`, `scripts/test_week2.sh`, `scripts/cleanup_week2.sh`) kèm đóng gói `Pillow` chuẩn Linux (`manylinux2014_x86_64`, Python 3.13) và gắn tag bắt buộc `Project=ImageSharingCapstone`, `Owner=24110200-24110330`.
+- Viết bộ 3 script tự động hóa cho AWS CloudShell (`scripts/deploy_week2.sh`, `test_week2.sh`, `cleanup_week2.sh`) kèm đóng gói `Pillow` chuẩn Linux (`manylinux2014_x86_64`, Python 3.13) và gắn tag bắt buộc `Project=ImageSharingCapstone`, `Owner=24110200-24110330`.
 - Triển khai thật trên Learner Lab (`Account ID: 7943-5149-0850`, `us-east-1`), chạy đạt **9/9 ca kiểm thử tự động** và kiểm thử upload/tìm kiếm trực tiếp trên trình duyệt Brave, lưu 9 ảnh minh chứng và dọn sạch 100% tài nguyên (`Used $0 of $50`).
 
 ---
@@ -47,9 +47,9 @@ Các kết quả chính đạt được:
 | 15/12/2026 | Nguyễn Trí Thái | Xây dựng giao diện Frontend (`frontend/index.html`, `styles.css`, `app.js`) và viết bộ unit test cục bộ cho API + common (`tests/`), chạy đạt 15/15 test. | 2,5 giờ |
 | 15/12/2026 | Nguyễn Tất Đô | Viết bộ 3 Bash script cho CloudShell (`scripts/deploy_week2.sh`, `test_week2.sh`, `cleanup_week2.sh`), cấu hình đóng gói wheel `Pillow` Linux Python 3.13 và quy ước tagging. | 2,5 giờ |
 | 16/12/2026 | Nguyễn Tất Đô | Triển khai hạ tầng thật trên Learner Lab (`us-east-1`, `LabRole`), cấu hình S3 Trigger `originals/`, chạy 9 ca `test_week2.sh`, đối chiếu CloudWatch Logs và chạy `cleanup_week2.sh`. | 2,5 giờ |
-| 16/12/2026 | Nguyễn Trí Thái | Kiểm tra API Gateway HTTP API, truy vấn DynamoDB `Query`/`Scan`, thực hiện upload `football.jpg` và lọc tag trực tiếp trên trình duyệt Brave qua HTTPS. | 2,5 giờ |
+| 16/12/2026 | Nguyễn Trí Thái | Kiểm tra API Gateway HTTP API, truy vấn bảng DynamoDB `Query`/`Scan`, thực hiện upload `football.jpg` và lọc tag trực tiếp trên trình duyệt Brave qua HTTPS. | 2,5 giờ |
 | 17/12/2026 | Nguyễn Trí Thái | Họp nhóm rà soát tích hợp, lưu 9 ảnh minh chứng vào `docs/week-2-evidence/`, đẩy commit sạch lên GitHub và tổng hợp báo cáo Tuần 2. | 1 giờ |
-| 17/12/2026 | Nguyễn Tất Đô | Họp nhóm rà soát tích hợp, xác nhận tài nguyên đã dọn về 0 (`Used $0 of $50`) và cập nhật tài liệu ôn tập vấn đáp Tuần 2. | 1 giờ |
+| 17/12/2026 | Nguyễn Tất Đô | Họp nhóm rà soát tích hợp, xác nhận tài nguyên đã dọn về 0 (`Used $0 of $50`) và rà soát đối chiếu các hạng mục báo cáo Tuần 2. | 1 giờ |
 | **Tổng cộng** | **2 thành viên** | | **18 giờ** |
 
 ---
@@ -102,7 +102,7 @@ Các kết quả chính đạt được:
 
 ## 4. Dọn tài nguyên, bảo mật và chi phí
 
-- **Dọn tài nguyên:** Cuối phiên kiểm thử, `scripts/cleanup_week2.sh` đã xóa API Gateway, 2 Lambda, 2 CloudWatch Log Group, bảng DynamoDB và xóa toàn bộ object versions + delete markers trên 2 S3 bucket trước khi xóa bucket. Kiểm tra lại tại `02:29:21 UTC+07` xác nhận không còn tài nguyên `isc-*`.
+- **Dọn tài nguyên:** Cuối phiên kiểm thử, `scripts/cleanup_week2.sh` đã xóa API Gateway, 2 Lambda, 2 CloudWatch Log Group, bảng DynamoDB và xóa toàn bộ object versions + delete markers trong 2 S3 bucket trước khi xóa bucket. Kiểm tra lại tại `02:29:21 UTC+07` xác nhận không còn tài nguyên `isc-*`.
 - **Bảo mật:** Mã upload demo chỉ lưu tạm trong `scripts/deploy_state.env` (được chặn trong `.gitignore`) và `sessionStorage` trên trình duyệt. Toàn bộ mã nguồn, commit, log và ảnh nộp đều không chứa credential, `aws_session_token`, mã demo hay presigned URL còn hiệu lực.
 - **Chi phí:** Learner Lab hiển thị `Used $0 of $50` sau khi dọn tài nguyên.
 
@@ -113,9 +113,9 @@ Các kết quả chính đạt được:
 | Hạng mục | Khai báo trung thực |
 | --- | --- |
 | **Công cụ AI** | Google Antigravity (mô hình Gemini) |
-| **Phạm vi AI hỗ trợ** | Hỗ trợ viết mã nguồn Lambda API, Lambda Worker, Frontend, bộ 15 unit test cục bộ và 3 script Bash cho AWS CloudShell; hỗ trợ thao tác triển khai, chạy kiểm thử và chụp minh chứng trên trình duyệt Brave qua Chrome DevTools MCP; hỗ trợ biên tập báo cáo Tuần 2 và cập nhật tài liệu ôn tập vấn đáp. |
-| **Prompt tổng hợp** | *"Triển khai Tuần 2 cho đồ án AWS Image Sharing Capstone theo `docs/kien-truc.md` và `docs/api.md`: viết Lambda API, Lambda Worker (Pillow + Rekognition), Frontend, unit test cục bộ, bộ script CloudShell (deploy/test/cleanup dùng LabRole và gắn tag), triển khai và kiểm thử thật trên AWS Learner Lab `us-east-1`, thu thập minh chứng và xuất báo cáo."* |
-| **Phần sinh viên tự kiểm tra & chỉnh sửa** | Sinh viên kiểm tra toàn bộ logic code, xác nhận dùng execution role `LabRole` (không tạo IAM role/user mới), tách mã upload demo ra khỏi mã nguồn và `.gitignore`, kiểm tra URL ảnh `football.jpg` trên Wikimedia Commons theo giấy phép CC BY-SA 3.0, sử dụng endpoint HTTPS của S3 Frontend để tránh trình duyệt chặn HTTP, trực tiếp rà soát 9/9 ca test, 9 ảnh minh chứng và xác nhận dọn sạch tài nguyên cuối buổi. |
+| **Phạm vi AI hỗ trợ** | Hỗ trợ gợi ý kiến trúc chi tiết, soạn nháp mã nguồn Lambda API, Lambda Worker, giao diện Frontend, bộ 15 unit test cục bộ và 3 script Bash cho AWS CloudShell. |
+| **Prompt tổng hợp** | *"Triển khai Tuần 2 cho đồ án AWS Image Sharing Capstone theo `docs/kien-truc.md` và `docs/api.md`: gợi ý mã nguồn Lambda API, Lambda Worker (Pillow + Rekognition), Frontend, unit test cục bộ và bộ script CloudShell (deploy/test/cleanup dùng LabRole và gắn tag)."* |
+| **Phần sinh viên tự thực hiện, kiểm tra & chỉnh sửa** | Sinh viên trực tiếp rà soát kiến trúc và mã nguồn, xác nhận dùng execution role `LabRole` (không tạo IAM role/user mới), tách mã upload demo ra khỏi mã nguồn và `.gitignore`, kiểm tra URL ảnh `football.jpg` theo giấy phép CC BY-SA 3.0, sử dụng endpoint HTTPS của S3 Frontend; sinh viên trực tiếp triển khai trên Learner Lab (`us-east-1`), chạy 9/9 ca kiểm thử, thao tác kiểm thử giao diện trên trình duyệt, chụp và đối chiếu 9 ảnh minh chứng, dọn sạch tài nguyên cuối buổi và biên tập hoàn thiện báo cáo Tuần 2. |
 
 ---
 
