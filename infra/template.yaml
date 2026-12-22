@@ -1,0 +1,503 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AWS Image Sharing Capstone (Week 3 IaC) - Serverless stack using existing Learner Lab LabRole,
+  strict CORS, API Gateway throttling, CloudWatch Logs/Alarms, and CloudWatch Dashboard.
+
+Parameters:
+  Suffix:
+    Type: String
+    Description: Hậu tố ngắn duy nhất cho phiên triển khai (ví dụ 12222315).
+  LabRoleArn:
+    Type: String
+    Description: ARN của execution role LabRole có sẵn trong AWS Academy Learner Lab.
+  UploadAccessCode:
+    Type: String
+    NoEcho: true
+    Description: Mã demo bảo vệ endpoint POST /uploads (không lưu cứng vào Git).
+  AllowedOrigins:
+    Type: String
+    Description: Danh sách origin CORS hợp lệ phân tách bằng dấu phẩy.
+  ArtifactBucket:
+    Type: String
+    Description: Tên S3 bucket tạm chứa gói zip của Lambda API và Lambda Worker.
+  ApiZipKey:
+    Type: String
+    Description: Key của gói zip Lambda API trong ArtifactBucket.
+  WorkerZipKey:
+    Type: String
+    Description: Key của gói zip Lambda Worker (kèm Pillow Linux wheel) trong ArtifactBucket.
+  ProjectTag:
+    Type: String
+    Default: ImageSharingCapstone
+  OwnerTag:
+    Type: String
+    Default: "24110200-24110330"
+  EnableApiAccessLogs:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Bật API Gateway access logs vào CloudWatch (đặt false nếu Learner Lab hạn chế quyền).
+
+Conditions:
+  UseApiAccessLogs: !Equals [!Ref EnableApiAccessLogs, "true"]
+
+Resources:
+  ImagesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "isc-images-${Suffix}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "isc-media-${AWS::AccountId}-${Suffix}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders:
+              - "*"
+            AllowedMethods:
+              - POST
+              - GET
+              - HEAD
+            AllowedOrigins: !Split [",", !Ref AllowedOrigins]
+            ExposedHeaders:
+              - ETag
+            MaxAge: 300
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "isc-web-${AWS::AccountId}-${Suffix}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+      WebsiteConfiguration:
+        IndexDocument: index.html
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadFrontend
+            Effect: Allow
+            Principal: "*"
+            Action: "s3:GetObject"
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+
+  ApiLambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/isc-api-${Suffix}"
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  WorkerLambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/isc-worker-${Suffix}"
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: UseApiAccessLogs
+    Properties:
+      LogGroupName: !Sub "/aws/apigateway/isc-http-api-${Suffix}"
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ApiFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ApiLambdaLogGroup
+    Properties:
+      FunctionName: !Sub "isc-api-${Suffix}"
+      Runtime: python3.13
+      Handler: api_handler.lambda_handler
+      Role: !Ref LabRoleArn
+      MemorySize: 256
+      Timeout: 15
+      Code:
+        S3Bucket: !Ref ArtifactBucket
+        S3Key: !Ref ApiZipKey
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ImagesTable
+          MEDIA_BUCKET: !Ref MediaBucket
+          UPLOAD_ACCESS_CODE: !Ref UploadAccessCode
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  WorkerFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: WorkerLambdaLogGroup
+    Properties:
+      FunctionName: !Sub "isc-worker-${Suffix}"
+      Runtime: python3.13
+      Handler: worker_handler.lambda_handler
+      Role: !Ref LabRoleArn
+      MemorySize: 512
+      Timeout: 60
+      Code:
+        S3Bucket: !Ref ArtifactBucket
+        S3Key: !Ref WorkerZipKey
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ImagesTable
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  WorkerS3InvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt WorkerFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: s3.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub "arn:aws:s3:::isc-media-${AWS::AccountId}-${Suffix}"
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "isc-http-api-${Suffix}"
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: !Split [",", !Ref AllowedOrigins]
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - X-Upload-Code
+        MaxAge: 300
+      Tags:
+        Project: !Ref ProjectTag
+        Owner: !Ref OwnerTag
+
+  HttpApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ApiFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  RoutePostUploads:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "POST /uploads"
+      Target: !Sub "integrations/${HttpApiIntegration}"
+
+  RouteGetImages:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /images"
+      Target: !Sub "integrations/${HttpApiIntegration}"
+
+  RouteGetImageById:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /images/{id}"
+      Target: !Sub "integrations/${HttpApiIntegration}"
+
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: "$default"
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      AccessLogSettings: !If
+        - UseApiAccessLogs
+        - DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+          Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","requestTime":"$context.requestTime","httpMethod":"$context.httpMethod","routeKey":"$context.routeKey","status":"$context.status","responseLength":"$context.responseLength","integrationErrorMessage":"$context.integrationErrorMessage"}'
+        - !Ref AWS::NoValue
+      Tags:
+        Project: !Ref ProjectTag
+        Owner: !Ref OwnerTag
+
+  ApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt ApiFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*"
+
+  ApiErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "isc-alarm-api-errors-${Suffix}"
+      AlarmDescription: Cảnh báo khi Lambda API phát sinh >= 1 lỗi trong 60 giây.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ApiThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "isc-alarm-api-throttles-${Suffix}"
+      AlarmDescription: Cảnh báo khi Lambda API bị throttle >= 1 lần trong 60 giây.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  WorkerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "isc-alarm-worker-errors-${Suffix}"
+      AlarmDescription: Cảnh báo khi Lambda Worker phát sinh >= 1 lỗi trong 60 giây.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WorkerFunction
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  WorkerThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "isc-alarm-worker-throttles-${Suffix}"
+      AlarmDescription: Cảnh báo khi Lambda Worker bị throttle >= 1 lần trong 60 giây.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WorkerFunction
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  MonitoringDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "isc-dashboard-${Suffix}"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "Lambda Invocations & Errors",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 60,
+                "metrics": [
+                  ["AWS/Lambda", "Invocations", "FunctionName", "${ApiFunction}"],
+                  [".", "Errors", ".", "${ApiFunction}"],
+                  [".", "Invocations", ".", "${WorkerFunction}"],
+                  [".", "Errors", ".", "${WorkerFunction}"]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "Lambda Duration (ms)",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "metrics": [
+                  ["AWS/Lambda", "Duration", "FunctionName", "${ApiFunction}", {"stat": "Average"}],
+                  ["...", {"stat": "Maximum"}],
+                  ["AWS/Lambda", "Duration", "FunctionName", "${WorkerFunction}", {"stat": "Average"}],
+                  ["...", {"stat": "Maximum"}]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 6,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "Lambda Throttles",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 60,
+                "metrics": [
+                  ["AWS/Lambda", "Throttles", "FunctionName", "${ApiFunction}"],
+                  [".", "Throttles", ".", "${WorkerFunction}"]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 6,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "API Gateway Requests, 4XX, 5XX & Latency",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "metrics": [
+                  ["AWS/ApiGateway", "Count", "ApiId", "${HttpApi}", {"stat": "Sum"}],
+                  [".", "4xx", ".", "${HttpApi}", {"stat": "Sum"}],
+                  [".", "5xx", ".", "${HttpApi}", {"stat": "Sum"}],
+                  [".", "Latency", ".", "${HttpApi}", {"stat": "Average"}]
+                ]
+              }
+            },
+            {
+              "type": "alarm",
+              "x": 0,
+              "y": 12,
+              "width": 24,
+              "height": 4,
+              "properties": {
+                "title": "Lambda CloudWatch Alarms Status",
+                "alarms": [
+                  "${ApiErrorsAlarm.Arn}",
+                  "${ApiThrottlesAlarm.Arn}",
+                  "${WorkerErrorsAlarm.Arn}",
+                  "${WorkerThrottlesAlarm.Arn}"
+                ]
+              }
+            }
+          ]
+        }
+
+Outputs:
+  ApiEndpoint:
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ApiId:
+    Value: !Ref HttpApi
+  MediaBucketName:
+    Value: !Ref MediaBucket
+  FrontendBucketName:
+    Value: !Ref FrontendBucket
+  FrontendHttpsUrl:
+    Value: !Sub "https://${FrontendBucket}.s3.${AWS::Region}.amazonaws.com/index.html"
+  FrontendWebsiteUrl:
+    Value: !Sub "http://${FrontendBucket}.s3-website-${AWS::Region}.amazonaws.com"
+  TableName:
+    Value: !Ref ImagesTable
+  ApiFunctionName:
+    Value: !Ref ApiFunction
+  WorkerFunctionName:
+    Value: !Ref WorkerFunction
+  DashboardName:
+    Value: !Ref MonitoringDashboard
+  ApiAccessLogGroupName:
+    Value: !If [UseApiAccessLogs, !Ref ApiAccessLogGroup, ""]
