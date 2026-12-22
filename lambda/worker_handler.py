@@ -1,6 +1,7 @@
 """Lambda Worker xử lý ảnh bất đồng bộ từ S3 Event: kiểm tra file, kiểm duyệt, gắn nhãn và tạo thumbnail."""
 
 import io
+import json
 import logging
 import os
 from typing import Any
@@ -35,6 +36,16 @@ logger.setLevel(logging.INFO)
 
 JPEG_MAGIC = b"\xff\xd8\xff"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+RETRYABLE_ERROR_REASON = "PROCESSING_ERROR"
+
+
+def _log_event(level: int, event_name: str, **fields: Any) -> None:
+    """Ghi log JSON có cấu trúc để lọc theo imageId/versionId/requestId trên CloudWatch."""
+    payload: dict[str, Any] = {"service": "lambda-worker", "event": event_name}
+    for key, value in fields.items():
+        if value is not None and value != "":
+            payload[key] = value
+    logger.log(level, json.dumps(payload, ensure_ascii=False))
 
 
 class ImageValidationError(Exception):
@@ -168,7 +179,8 @@ def _mark_status_error(
             },
         )
     except Exception:
-        logger.exception("failed_to_mark_error imageId=%s", image_id)
+        _log_event(logging.ERROR, "failed_to_mark_error", imageId=image_id, stage="mark_error")
+        logger.exception("failed_to_mark_error_trace imageId=%s", image_id)
 
 
 def _mark_status_rejected(
@@ -176,6 +188,7 @@ def _mark_status_rejected(
     table_name: str,
     image_id: str,
     moderation_labels: list[dict[str, Any]],
+    version_id: str = "",
 ) -> None:
     """Cập nhật trạng thái REJECTED khi Amazon Rekognition phát hiện nội dung vi phạm."""
     now_iso = utc_now_iso()
@@ -186,19 +199,25 @@ def _mark_status_rejected(
         }
         for label in moderation_labels
     ]
+    update_expr = (
+        "SET #st = :rej, reason = :reason, moderationLabels = :ml, updatedAt = :now"
+    )
+    expr_values: dict[str, Any] = {
+        ":rej": to_ddb_value("REJECTED"),
+        ":reason": to_ddb_value("MODERATION_BLOCKED"),
+        ":ml": to_ddb_value(simplified),
+        ":now": to_ddb_value(now_iso),
+    }
+    if version_id:
+        update_expr += ", versionId = :vid"
+        expr_values[":vid"] = to_ddb_value(version_id)
+
     dynamodb_client.update_item(
         TableName=table_name,
         Key=to_ddb_item({"PK": image_pk(image_id), "SK": META_SK}),
-        UpdateExpression=(
-            "SET #st = :rej, reason = :reason, moderationLabels = :ml, updatedAt = :now"
-        ),
+        UpdateExpression=update_expr,
         ExpressionAttributeNames={"#st": "status"},
-        ExpressionAttributeValues={
-            ":rej": to_ddb_value("REJECTED"),
-            ":reason": to_ddb_value("MODERATION_BLOCKED"),
-            ":ml": to_ddb_value(simplified),
-            ":now": to_ddb_value(now_iso),
-        },
+        ExpressionAttributeValues=expr_values,
     )
 
 
@@ -305,28 +324,31 @@ def process_s3_record(
 
     # Bỏ qua mọi object không nằm trong originals/ để tránh vòng lặp khi ghi thumbs/
     if not key.startswith("originals/"):
-        logger.info("skip_non_original_key key=%s", key)
+        _log_event(logging.INFO, "skip_non_original_key", stage="filter", key=key, status="SKIPPED")
         return {"status": "SKIPPED", "reason": "NON_ORIGINAL_PREFIX", "key": key}
 
     image_id = _extract_image_id(key)
     if not image_id or "/" in image_id:
-        logger.warning("invalid_image_key key=%s", key)
+        _log_event(logging.WARNING, "invalid_image_key", stage="filter", key=key, status="SKIPPED")
         return {"status": "SKIPPED", "reason": "INVALID_KEY", "key": key}
 
     table_name = cfg["TABLE_NAME"]
     now_iso = utc_now_iso()
 
-    # Chuyển sang PROCESSING có điều kiện để chống xử lý trùng sự kiện
+    # Chuyển sang PROCESSING có điều kiện để chống trùng sự kiện và cho phép retry khi lỗi tạm thời
     try:
         if version_id:
             condition = (
                 "attribute_exists(PK) AND #st <> :approved AND #st <> :rejected "
-                "AND (attribute_not_exists(processingVersionId) OR processingVersionId <> :vid)"
+                "AND (attribute_not_exists(processingVersionId) OR processingVersionId <> :vid "
+                "OR (#st = :err AND errorReason = :retryable))"
             )
             expr_values = {
                 ":proc": to_ddb_value("PROCESSING"),
                 ":approved": to_ddb_value("APPROVED"),
                 ":rejected": to_ddb_value("REJECTED"),
+                ":err": to_ddb_value("ERROR"),
+                ":retryable": to_ddb_value(RETRYABLE_ERROR_REASON),
                 ":vid": to_ddb_value(version_id),
                 ":now": to_ddb_value(now_iso),
             }
@@ -359,10 +381,13 @@ def process_s3_record(
             )
     except Exception as exc:
         if _is_conditional_check_failed(exc):
-            logger.info(
-                "skip_duplicate_or_missing imageId=%s versionId=%s",
-                image_id,
-                version_id,
+            _log_event(
+                logging.INFO,
+                "skip_duplicate_or_missing",
+                imageId=image_id,
+                versionId=version_id,
+                stage="lock",
+                status="SKIPPED",
             )
             return {
                 "imageId": image_id,
@@ -383,12 +408,29 @@ def process_s3_record(
 
         if not data:
             _mark_status_error(dynamodb_client, table_name, image_id, "EMPTY_FILE")
-            logger.warning("empty_file imageId=%s", image_id)
+            _log_event(
+                logging.WARNING,
+                "empty_file",
+                imageId=image_id,
+                versionId=version_id,
+                stage="validate",
+                status="ERROR",
+                errorReason="EMPTY_FILE",
+            )
             return {"imageId": image_id, "status": "ERROR", "errorReason": "EMPTY_FILE"}
 
         if len(data) > int(cfg["MAX_UPLOAD_BYTES"]):
             _mark_status_error(dynamodb_client, table_name, image_id, "FILE_TOO_LARGE")
-            logger.warning("file_too_large imageId=%s size=%d", image_id, len(data))
+            _log_event(
+                logging.WARNING,
+                "file_too_large",
+                imageId=image_id,
+                versionId=version_id,
+                stage="validate",
+                status="ERROR",
+                size=len(data),
+                errorReason="FILE_TOO_LARGE",
+            )
             return {"imageId": image_id, "status": "ERROR", "errorReason": "FILE_TOO_LARGE"}
 
         try:
@@ -400,10 +442,14 @@ def process_s3_record(
             )
         except ImageValidationError as val_err:
             _mark_status_error(dynamodb_client, table_name, image_id, val_err.code)
-            logger.warning(
-                "image_validation_failed imageId=%s code=%s",
-                image_id,
-                val_err.code,
+            _log_event(
+                logging.WARNING,
+                "image_validation_failed",
+                imageId=image_id,
+                versionId=version_id,
+                stage="validate",
+                status="ERROR",
+                errorReason=val_err.code,
             )
             return {"imageId": image_id, "status": "ERROR", "errorReason": val_err.code}
 
@@ -418,15 +464,34 @@ def process_s3_record(
         )
         mod_req_id = mod_res.get("ResponseMetadata", {}).get("RequestId", "")
         mod_labels = mod_res.get("ModerationLabels", [])
-        logger.info(
-            "rekognition_moderation imageId=%s requestId=%s count=%d",
-            image_id,
-            mod_req_id,
-            len(mod_labels),
+        _log_event(
+            logging.INFO,
+            "rekognition_moderation",
+            imageId=image_id,
+            versionId=version_id,
+            stage="moderation",
+            requestId=mod_req_id,
+            count=len(mod_labels),
         )
 
         if mod_labels:
-            _mark_status_rejected(dynamodb_client, table_name, image_id, mod_labels)
+            _mark_status_rejected(
+                dynamodb_client,
+                table_name,
+                image_id,
+                mod_labels,
+                version_id=version_id,
+            )
+            _log_event(
+                logging.INFO,
+                "image_rejected",
+                imageId=image_id,
+                versionId=version_id,
+                stage="moderation",
+                status="REJECTED",
+                requestId=mod_req_id,
+                count=len(mod_labels),
+            )
             return {
                 "imageId": image_id,
                 "status": "REJECTED",
@@ -441,11 +506,14 @@ def process_s3_record(
         lbl_req_id = lbl_res.get("ResponseMetadata", {}).get("RequestId", "")
         raw_names = [label.get("Name", "") for label in lbl_res.get("Labels", [])]
         tags = normalize_tags(raw_names)
-        logger.info(
-            "rekognition_labels imageId=%s requestId=%s tags=%s",
-            image_id,
-            lbl_req_id,
-            tags,
+        _log_event(
+            logging.INFO,
+            "rekognition_labels",
+            imageId=image_id,
+            versionId=version_id,
+            stage="labels",
+            requestId=lbl_req_id,
+            tags=tags,
         )
 
         t_key = thumb_key(image_id)
@@ -468,7 +536,16 @@ def process_s3_record(
             width=width,
             height=height,
         )
-        logger.info("image_approved imageId=%s tagsCount=%d", image_id, len(tags))
+        _log_event(
+            logging.INFO,
+            "image_approved",
+            imageId=image_id,
+            versionId=version_id,
+            stage="publish",
+            status="APPROVED",
+            requestId=lbl_req_id,
+            tagsCount=len(tags),
+        )
         return {
             "imageId": image_id,
             "status": "APPROVED",
@@ -476,9 +553,18 @@ def process_s3_record(
             "thumbKey": t_key,
         }
     except Exception:
-        logger.exception("worker_unexpected_error imageId=%s", image_id)
-        _mark_status_error(dynamodb_client, table_name, image_id, "PROCESSING_ERROR")
-        return {"imageId": image_id, "status": "ERROR", "errorReason": "PROCESSING_ERROR"}
+        _log_event(
+            logging.ERROR,
+            "worker_unexpected_error",
+            imageId=image_id,
+            versionId=version_id,
+            stage="process",
+            status="ERROR",
+            errorReason=RETRYABLE_ERROR_REASON,
+        )
+        logger.exception("worker_unexpected_error_trace imageId=%s", image_id)
+        _mark_status_error(dynamodb_client, table_name, image_id, RETRYABLE_ERROR_REASON)
+        return {"imageId": image_id, "status": "ERROR", "errorReason": RETRYABLE_ERROR_REASON}
 
 
 def handle_event(
