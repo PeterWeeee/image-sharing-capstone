@@ -6,6 +6,8 @@
 
 | Tài liệu | Nội dung |
 | --- | --- |
+| [Báo cáo tiến độ tuần 3](docs/bao-cao-tuan-3.md) | Kết quả triển khai CloudFormation `isc-stack-12221628`, 23/23 unit test, 10/10 ca kiểm thử bảo mật/tích hợp, CloudWatch Alarms/Dashboard, bảng 10 commit luân phiên (`9h + 9h`) và khai báo AI. |
+| [Minh chứng Tuần 3](docs/week-3-evidence) | 9 ảnh chụp: output 23 unit test, deploy CloudFormation, 10 ca bảo mật, Frontend E2E, 4 CloudWatch Alarms, CloudWatch Dashboard, structured logs, cleanup về `0` và số dư `$0/50`. |
 | [CloudFormation IaC (`infra/template.yaml`)](infra/template.yaml) | Dựng toàn bộ stack serverless dùng sẵn `LabRole` (không tạo IAM role/user mới), tag `Project`/`Owner`, CORS chặt theo origin, API throttling, CloudWatch Log Groups, **4 CloudWatch Alarms** (`Errors`/`Throttles` cho 2 Lambda) và **1 CloudWatch Dashboard**. |
 | [Script Automation Tuần 3](scripts/) | `deploy_week3.sh` (tự động đóng gói `Pillow` + validate/deploy CloudFormation kèm fallback CLI), `test_week3.sh` (10 nhóm ca kiểm thử bảo mật, chống trùng, hết hạn presigned POST, CloudWatch) và `cleanup_week3.sh` (dọn sạch S3 versions, stack, alarms, dashboard và log groups). |
 | [Lambda API & Worker (nâng cấp Tuần 3)](lambda/) | Siết CORS chặt theo `ALLOWED_ORIGINS`, security headers, structured JSON logging có `imageId`/`requestId`, retry an toàn cho lỗi tạm thời (`PROCESSING_ERROR`), khóa chống trùng sự kiện cho `APPROVED`/`REJECTED`. |
