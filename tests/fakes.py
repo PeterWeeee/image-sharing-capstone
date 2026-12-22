@@ -81,7 +81,13 @@ class FakeDynamoDBClient:
                 if status in (approved, rejected):
                     raise ConditionalCheckFailedException("Already finalized")
                 if plain.get("processingVersionId") == vid:
-                    raise ConditionalCheckFailedException("Duplicate versionId")
+                    is_retryable = (
+                        ":retryable" in values
+                        and status == from_ddb_value(values[":err"])
+                        and plain.get("errorReason") == from_ddb_value(values[":retryable"])
+                    )
+                    if not is_retryable:
+                        raise ConditionalCheckFailedException("Duplicate versionId")
 
         if existing is None:
             existing = deepcopy(Key)
@@ -219,6 +225,7 @@ class FakeRekognitionClient:
         self,
         moderation_labels: list[dict[str, Any]] | None = None,
         labels: list[dict[str, Any]] | None = None,
+        fail_moderation_times: int = 0,
     ) -> None:
         self.moderation_labels = moderation_labels or []
         self.labels = labels or [
@@ -226,6 +233,7 @@ class FakeRekognitionClient:
             {"Name": "Soccer Ball", "Confidence": 96.2},
             {"Name": "Sports", "Confidence": 91.0},
         ]
+        self.fail_moderation_times = fail_moderation_times
         self.moderation_calls = 0
         self.label_calls = 0
 
@@ -235,6 +243,8 @@ class FakeRekognitionClient:
         MinConfidence: float = 70.0,
     ) -> dict[str, Any]:
         self.moderation_calls += 1
+        if self.moderation_calls <= self.fail_moderation_times:
+            raise RuntimeError("Temporary Rekognition failure")
         return {
             "ModerationLabels": deepcopy(self.moderation_labels),
             "ResponseMetadata": {"RequestId": "fake-mod-req-001"},

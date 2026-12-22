@@ -190,6 +190,101 @@ class WorkerHandlerTests(unittest.TestCase):
         )
         self.assertEqual(meta["status"], "ERROR")
 
+    def test_worker_retries_same_version_after_transient_error(self) -> None:
+        img_id = "img_retry"
+        self._seed_pending(img_id)
+        self.s3.put_object(
+            "isc-media",
+            f"originals/{img_id}",
+            _make_image_bytes("JPEG", (500, 400)),
+            VersionId="v1",
+        )
+        rek_flaky = FakeRekognitionClient(fail_moderation_times=1)
+
+        first = handle_event(
+            _s3_event("isc-media", f"originals/{img_id}", "v1"),
+            self.ddb,
+            self.s3,
+            rek_flaky,
+            self.config,
+        )
+        self.assertEqual(first["results"][0]["status"], "ERROR")
+        self.assertEqual(first["results"][0]["errorReason"], "PROCESSING_ERROR")
+
+        second = handle_event(
+            _s3_event("isc-media", f"originals/{img_id}", "v1"),
+            self.ddb,
+            self.s3,
+            rek_flaky,
+            self.config,
+        )
+        self.assertEqual(second["results"][0]["status"], "APPROVED")
+        self.assertEqual(rek_flaky.moderation_calls, 2)
+        self.assertEqual(rek_flaky.label_calls, 1)
+
+    def test_worker_skips_retry_for_permanent_validation_error(self) -> None:
+        img_id = "img_perm_err"
+        self._seed_pending(img_id)
+        self.s3.put_object(
+            "isc-media",
+            f"originals/{img_id}",
+            b"not-a-valid-image",
+            VersionId="v1",
+        )
+
+        first = handle_event(
+            _s3_event("isc-media", f"originals/{img_id}", "v1"),
+            self.ddb,
+            self.s3,
+            self.rek,
+            self.config,
+        )
+        self.assertEqual(first["results"][0]["status"], "ERROR")
+        self.assertEqual(first["results"][0]["errorReason"], "INVALID_IMAGE_FORMAT")
+
+        second = handle_event(
+            _s3_event("isc-media", f"originals/{img_id}", "v1"),
+            self.ddb,
+            self.s3,
+            self.rek,
+            self.config,
+        )
+        self.assertEqual(second["results"][0]["status"], "SKIPPED")
+        self.assertEqual(self.rek.moderation_calls, 0)
+
+    def test_worker_skips_duplicate_event_after_rejected(self) -> None:
+        img_id = "img_rej_dup"
+        self._seed_pending(img_id)
+        self.s3.put_object(
+            "isc-media",
+            f"originals/{img_id}",
+            _make_image_bytes("JPEG", (400, 400)),
+            VersionId="v1",
+        )
+        rek_mod = FakeRekognitionClient(
+            moderation_labels=[{"Name": "Violence", "Confidence": 88.5}]
+        )
+
+        first = handle_event(
+            _s3_event("isc-media", f"originals/{img_id}", "v1"),
+            self.ddb,
+            self.s3,
+            rek_mod,
+            self.config,
+        )
+        self.assertEqual(first["results"][0]["status"], "REJECTED")
+
+        second = handle_event(
+            _s3_event("isc-media", f"originals/{img_id}", "v1"),
+            self.ddb,
+            self.s3,
+            rek_mod,
+            self.config,
+        )
+        self.assertEqual(second["results"][0]["status"], "SKIPPED")
+        self.assertEqual(rek_mod.moderation_calls, 1)
+        self.assertEqual(rek_mod.label_calls, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

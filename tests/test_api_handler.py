@@ -200,6 +200,157 @@ class ApiHandlerTests(unittest.TestCase):
         self.assertEqual(feed_res["statusCode"], 200)
         self.assertEqual(json.loads(feed_res["body"])["count"], 1)
 
+    def test_strict_cors_allows_configured_origin(self) -> None:
+        strict_cfg = dict(self.config)
+        strict_cfg["ALLOWED_ORIGINS"] = (
+            "https://web.example.com,http://web.example.com"
+        )
+        res = handle_request(
+            {
+                "requestContext": {"http": {"method": "OPTIONS"}},
+                "rawPath": "/uploads",
+                "headers": {"Origin": "https://web.example.com"},
+            },
+            self.ddb,
+            self.s3,
+            strict_cfg,
+        )
+        self.assertEqual(res["statusCode"], 204)
+        self.assertEqual(res["headers"]["Access-Control-Allow-Origin"], "https://web.example.com")
+        self.assertEqual(res["headers"]["Vary"], "Origin")
+
+    def test_strict_cors_rejects_unknown_origin(self) -> None:
+        strict_cfg = dict(self.config)
+        strict_cfg["ALLOWED_ORIGINS"] = "https://web.example.com"
+        for method, path in (("OPTIONS", "/uploads"), ("GET", "/images")):
+            res = handle_request(
+                {
+                    "requestContext": {"http": {"method": method}},
+                    "rawPath": path,
+                    "headers": {"Origin": "https://evil.example"},
+                },
+                self.ddb,
+                self.s3,
+                strict_cfg,
+            )
+            self.assertEqual(res["statusCode"], 403)
+            self.assertNotIn("Access-Control-Allow-Origin", res["headers"])
+            self.assertEqual(json.loads(res["body"])["error"], "CORS_ORIGIN_FORBIDDEN")
+
+    def test_get_rejected_image_hides_urls_and_exposes_moderation_details(self) -> None:
+        img_id = "img_rej_01"
+        self.ddb.put_item(
+            TableName="isc-table",
+            Item=to_ddb_item(
+                {
+                    "PK": image_pk(img_id),
+                    "SK": META_SK,
+                    "imageId": img_id,
+                    "status": "REJECTED",
+                    "reason": "MODERATION_BLOCKED",
+                    "moderationLabels": [{"name": "Explicit Nudity", "confidence": 92.5}],
+                    "createdAt": "2026-12-22T01:00:00Z",
+                    "updatedAt": "2026-12-22T01:00:05Z",
+                }
+            ),
+        )
+        res = handle_request(
+            {
+                "requestContext": {"http": {"method": "GET"}},
+                "rawPath": f"/images/{img_id}",
+                "pathParameters": {"id": img_id},
+            },
+            self.ddb,
+            self.s3,
+            self.config,
+        )
+        self.assertEqual(res["statusCode"], 200)
+        body = json.loads(res["body"])
+        self.assertEqual(body["status"], "REJECTED")
+        self.assertEqual(body["reason"], "MODERATION_BLOCKED")
+        self.assertEqual(body["moderationLabels"], [{"name": "Explicit Nudity", "confidence": 92.5}])
+        self.assertNotIn("thumbnailUrl", body)
+        self.assertNotIn("originalUrl", body)
+
+    def test_get_error_image_hides_urls_and_exposes_error_reason(self) -> None:
+        img_id = "img_err_01"
+        self.ddb.put_item(
+            TableName="isc-table",
+            Item=to_ddb_item(
+                {
+                    "PK": image_pk(img_id),
+                    "SK": META_SK,
+                    "imageId": img_id,
+                    "status": "ERROR",
+                    "errorReason": "INVALID_IMAGE_FORMAT",
+                    "createdAt": "2026-12-22T01:00:00Z",
+                    "updatedAt": "2026-12-22T01:00:02Z",
+                }
+            ),
+        )
+        res = handle_request(
+            {
+                "requestContext": {"http": {"method": "GET"}},
+                "rawPath": f"/images/{img_id}",
+                "pathParameters": {"id": img_id},
+            },
+            self.ddb,
+            self.s3,
+            self.config,
+        )
+        self.assertEqual(res["statusCode"], 200)
+        body = json.loads(res["body"])
+        self.assertEqual(body["status"], "ERROR")
+        self.assertEqual(body["errorReason"], "INVALID_IMAGE_FORMAT")
+        self.assertNotIn("thumbnailUrl", body)
+        self.assertNotIn("originalUrl", body)
+
+    def test_list_images_binds_version_id_and_rejects_invalid_limit(self) -> None:
+        img_id = "img_ver_01"
+        created = "2026-12-22T02:00:00Z"
+        self.ddb.put_item(
+            TableName="isc-table",
+            Item=to_ddb_item(
+                {
+                    "PK": FEED_PK,
+                    "SK": feed_sk(created, img_id),
+                    "imageId": img_id,
+                    "status": "APPROVED",
+                    "tags": ["ball"],
+                    "originalKey": f"originals/{img_id}",
+                    "thumbKey": f"thumbs/{img_id}.jpg",
+                    "versionId": "ver-approved-99",
+                    "createdAt": created,
+                }
+            ),
+        )
+        list_res = handle_request(
+            {
+                "requestContext": {"http": {"method": "GET"}},
+                "rawPath": "/images",
+                "queryStringParameters": {"limit": "10"},
+            },
+            self.ddb,
+            self.s3,
+            self.config,
+        )
+        self.assertEqual(list_res["statusCode"], 200)
+        item = json.loads(list_res["body"])["items"][0]
+        self.assertIn("versionId=ver-approved-99", item["originalUrl"])
+
+        bad_res = handle_request(
+            {
+                "requestContext": {"http": {"method": "GET"}},
+                "rawPath": "/images",
+                "queryStringParameters": {"limit": "abc"},
+            },
+            self.ddb,
+            self.s3,
+            self.config,
+        )
+        self.assertEqual(bad_res["statusCode"], 400)
+        self.assertEqual(json.loads(bad_res["body"])["error"], "INVALID_LIMIT")
+
 
 if __name__ == "__main__":
     unittest.main()
