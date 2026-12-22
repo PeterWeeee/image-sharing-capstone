@@ -53,11 +53,21 @@
           <span id="resultBadge" class="badge">PENDING</span>
         </div>
         <p id="resultMessage" class="hint"></p>
+        <div id="resultDetails" class="notice-box hidden"></div>
         <div id="resultTags" class="tag-list"></div>
         <div id="resultPreview" class="preview-box hidden">
           <a id="resultOriginalLink" href="#" target="_blank" rel="noopener noreferrer">
             <img id="resultThumb" alt="Thumbnail ảnh vừa upload">
           </a>
+          <p id="resultDims" class="item-meta"></p>
+        </div>
+      </div>
+
+      <div class="lookup-bar">
+        <label for="lookupImageId">Tra cứu trạng thái theo mã ảnh</label>
+        <div class="search-bar">
+          <input id="lookupImageId" type="text" placeholder="Dán imageId để kiểm tra APPROVED / REJECTED / ERROR" autocomplete="off">
+          <button id="lookupBtn" type="button" class="btn btn-secondary">Kiểm tra trạng thái</button>
         </div>
       </div>
     </section>
@@ -71,7 +81,10 @@
           <button id="showAllBtn" type="button" class="btn btn-secondary">Xem tất cả</button>
         </div>
       </div>
-      <p id="galleryStatus" class="hint" role="status"></p>
+      <div class="gallery-meta-row">
+        <p id="galleryStatus" class="hint" role="status"></p>
+        <span id="activeTagFilter" class="active-filter hidden"></span>
+      </div>
       <div id="galleryGrid" class="gallery-grid"></div>
     </section>
   </main>
