@@ -10,3 +10,5 @@ build/
 scripts/deploy_state.env
 scripts/*.jpg
 scripts/*.bin
+scripts/*.png
+infra/packaged*.yaml
