@@ -31,13 +31,25 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 
+def _log_event(level: int, event_name: str, **fields: Any) -> None:
+    """Ghi log JSON có cấu trúc (không bao giờ ghi bí mật, mã demo hay URL ký sẵn)."""
+    payload: dict[str, Any] = {"service": "lambda-api", "event": event_name}
+    for key, value in fields.items():
+        if value is not None and value != "":
+            payload[key] = value
+    logger.log(level, json.dumps(payload, ensure_ascii=False))
+
+
 def load_config(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     """Đọc cấu hình từ biến môi trường (cho phép ghi đè khi chạy unit test)."""
+    raw_origins = os.environ.get("ALLOWED_ORIGINS", "")
+    single_origin = os.environ.get("ALLOWED_ORIGIN", "*")
     cfg: dict[str, Any] = {
         "TABLE_NAME": os.environ.get("TABLE_NAME", ""),
         "MEDIA_BUCKET": os.environ.get("MEDIA_BUCKET", ""),
         "UPLOAD_ACCESS_CODE": os.environ.get("UPLOAD_ACCESS_CODE", ""),
-        "ALLOWED_ORIGIN": os.environ.get("ALLOWED_ORIGIN", "*"),
+        "ALLOWED_ORIGIN": single_origin,
+        "ALLOWED_ORIGINS": raw_origins,
         "PRESIGNED_POST_EXPIRES": int(
             os.environ.get("PRESIGNED_POST_EXPIRES", str(PRESIGNED_POST_EXPIRES))
         ),
@@ -53,22 +65,64 @@ def load_config(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
     return cfg
 
 
-def _cors_headers(allowed_origin: str) -> dict[str, str]:
-    """Tạo bộ header CORS chuẩn cho API Gateway HTTP API."""
-    return {
+def _parse_allowed_origins(cfg: dict[str, Any]) -> list[str]:
+    """Tách danh sách origin hợp lệ từ ALLOWED_ORIGINS hoặc fallback ALLOWED_ORIGIN."""
+    raw = str(cfg.get("ALLOWED_ORIGINS") or "").strip()
+    if raw:
+        origins = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+        if origins:
+            return origins
+    single = str(cfg.get("ALLOWED_ORIGIN") or "*").strip().rstrip("/")
+    return [single or "*"]
+
+
+def _extract_request_origin(event: dict[str, Any]) -> str:
+    """Lấy header Origin từ request (không phân biệt hoa thường)."""
+    headers = event.get("headers") or {}
+    for key, value in headers.items():
+        if key.lower() == "origin" and value is not None:
+            return str(value).strip().rstrip("/")
+    return ""
+
+
+def _resolve_cors_origin(
+    request_origin: str,
+    allowed_origins: list[str],
+) -> tuple[bool, str | None]:
+    """Kiểm tra Origin có được phép truy cập API hay không."""
+    if "*" in allowed_origins:
+        return True, "*"
+    if not request_origin:
+        # Yêu cầu từ CLI/curl không gửi Origin vẫn được phục vụ với origin cấu hình đầu tiên
+        return True, allowed_origins[0] if allowed_origins else "*"
+    if request_origin in allowed_origins:
+        return True, request_origin
+    return False, None
+
+
+def _cors_headers(allowed_origin: str | None) -> dict[str, str]:
+    """Tạo bộ header bảo mật và CORS chuẩn cho API Gateway HTTP API."""
+    headers: dict[str, str] = {
         "Content-Type": "application/json; charset=utf-8",
-        "Access-Control-Allow-Origin": allowed_origin or "*",
-        "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type,X-Upload-Code",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
     }
+    if allowed_origin:
+        headers["Access-Control-Allow-Origin"] = allowed_origin
+        headers["Access-Control-Allow-Methods"] = "GET,POST,OPTIONS"
+        headers["Access-Control-Allow-Headers"] = "Content-Type,X-Upload-Code"
+        headers["Access-Control-Max-Age"] = "300"
+        if allowed_origin != "*":
+            headers["Vary"] = "Origin"
+    return headers
 
 
 def _response(
     status_code: int,
     body: dict[str, Any] | None,
-    allowed_origin: str,
+    allowed_origin: str | None,
 ) -> dict[str, Any]:
-    """Đóng gói phản hồi HTTP API v2 kèm CORS headers."""
+    """Đóng gói phản hồi HTTP API v2 kèm security/CORS headers."""
     return {
         "statusCode": status_code,
         "headers": _cors_headers(allowed_origin),
@@ -134,21 +188,25 @@ def _handle_post_uploads(
     dynamodb_client: Any,
     s3_client: Any,
     cfg: dict[str, Any],
+    origin: str | None,
+    request_id: str,
 ) -> dict[str, Any]:
     """Xử lý POST /uploads: kiểm tra mã demo, tạo bản ghi PENDING và cấp presigned POST."""
-    origin = cfg["ALLOWED_ORIGIN"]
     try:
         body = _parse_json_body(event)
     except (ValueError, UnicodeDecodeError):
+        _log_event(logging.WARNING, "invalid_json", method="POST", path="/uploads", statusCode=400, requestId=request_id)
         return _response(400, {"error": "INVALID_JSON", "message": "Body JSON không hợp lệ."}, origin)
 
     expected_code = str(cfg.get("UPLOAD_ACCESS_CODE") or "")
     provided_code = _extract_upload_code(event, body)
     if not expected_code or not provided_code or not hmac.compare_digest(provided_code, expected_code):
+        _log_event(logging.WARNING, "upload_unauthorized", method="POST", path="/uploads", statusCode=401, requestId=request_id)
         return _response(401, {"error": "UNAUTHORIZED", "message": "Mã upload demo không hợp lệ."}, origin)
 
     content_type = str(body.get("contentType") or "").strip().lower()
     if content_type not in ALLOWED_CONTENT_TYPES:
+        _log_event(logging.WARNING, "invalid_content_type", method="POST", path="/uploads", statusCode=400, requestId=request_id)
         return _response(
             400,
             {
@@ -193,7 +251,16 @@ def _handle_post_uploads(
     )
 
     # Chỉ log imageId và contentType, tuyệt đối không log mã demo hay URL/fields đã ký
-    logger.info("upload_url_issued imageId=%s contentType=%s", image_id, content_type)
+    _log_event(
+        logging.INFO,
+        "upload_url_issued",
+        method="POST",
+        path="/uploads",
+        statusCode=201,
+        imageId=image_id,
+        contentType=content_type,
+        requestId=request_id,
+    )
     return _response(
         201,
         {
@@ -215,15 +282,25 @@ def _handle_get_image_by_id(
     dynamodb_client: Any,
     s3_client: Any,
     cfg: dict[str, Any],
+    origin: str | None,
+    request_id: str,
 ) -> dict[str, Any]:
     """Xử lý GET /images/{id}: trả trạng thái ảnh; chỉ cấp URL đọc khi APPROVED."""
-    origin = cfg["ALLOWED_ORIGIN"]
     result = dynamodb_client.get_item(
         TableName=cfg["TABLE_NAME"],
         Key=to_ddb_item({"PK": image_pk(image_id), "SK": META_SK}),
     )
     raw_item = result.get("Item")
     if not raw_item:
+        _log_event(
+            logging.INFO,
+            "image_not_found",
+            method="GET",
+            path=f"/images/{image_id}",
+            statusCode=404,
+            imageId=image_id,
+            requestId=request_id,
+        )
         return _response(404, {"error": "NOT_FOUND", "message": "Không tìm thấy ảnh."}, origin)
 
     item = from_ddb_item(raw_item)
@@ -243,6 +320,7 @@ def _handle_get_image_by_id(
         payload["tags"] = item.get("tags", [])
         payload["width"] = item.get("width")
         payload["height"] = item.get("height")
+        payload["versionId"] = version_id
         payload["thumbnailUrl"] = _presign_get(
             s3_client, cfg["MEDIA_BUCKET"], t_key, get_expires
         )
@@ -251,9 +329,20 @@ def _handle_get_image_by_id(
         )
     elif status == "REJECTED":
         payload["reason"] = item.get("reason", "MODERATION_BLOCKED")
+        payload["moderationLabels"] = item.get("moderationLabels", [])
     elif status == "ERROR":
         payload["errorReason"] = item.get("errorReason", "PROCESSING_ERROR")
 
+    _log_event(
+        logging.INFO,
+        "image_status_fetched",
+        method="GET",
+        path=f"/images/{image_id}",
+        statusCode=200,
+        imageId=image_id,
+        status=status,
+        requestId=request_id,
+    )
     return _response(200, payload, origin)
 
 
@@ -262,9 +351,10 @@ def _handle_list_images(
     dynamodb_client: Any,
     s3_client: Any,
     cfg: dict[str, Any],
+    origin: str | None,
+    request_id: str,
 ) -> dict[str, Any]:
     """Xử lý GET /images và GET /images?tag=... bằng DynamoDB Query."""
-    origin = cfg["ALLOWED_ORIGIN"]
     query_params = event.get("queryStringParameters") or {}
     raw_tag = query_params.get("tag") or ""
     normalized_tag = normalize_tag(raw_tag)
@@ -275,6 +365,7 @@ def _handle_list_images(
         try:
             limit = int(raw_limit)
         except ValueError:
+            _log_event(logging.WARNING, "invalid_limit", method="GET", path="/images", statusCode=400, requestId=request_id)
             return _response(400, {"error": "INVALID_LIMIT", "message": "Tham số limit phải là số nguyên."}, origin)
         limit = max(1, min(limit, 50))
 
@@ -310,6 +401,16 @@ def _handle_list_images(
             }
         )
 
+    _log_event(
+        logging.INFO,
+        "images_listed",
+        method="GET",
+        path="/images",
+        statusCode=200,
+        tag=normalized_tag or None,
+        count=len(items_out),
+        requestId=request_id,
+    )
     return _response(
         200,
         {
@@ -329,28 +430,51 @@ def handle_request(
 ) -> dict[str, Any]:
     """Bộ định tuyến chính cho các request API Gateway."""
     cfg = load_config(config)
-    origin = cfg["ALLOWED_ORIGIN"]
     method, path = _extract_method_and_path(event)
+    request_id = str(event.get("requestContext", {}).get("requestId") or "")
+    allowed_origins = _parse_allowed_origins(cfg)
+    request_origin = _extract_request_origin(event)
+    cors_allowed, resolved_origin = _resolve_cors_origin(request_origin, allowed_origins)
+
+    if not cors_allowed:
+        _log_event(
+            logging.WARNING,
+            "cors_origin_forbidden",
+            method=method,
+            path=path,
+            statusCode=403,
+            origin=request_origin,
+            requestId=request_id,
+        )
+        return _response(
+            403,
+            {
+                "error": "CORS_ORIGIN_FORBIDDEN",
+                "message": "Origin không được phép truy cập API.",
+            },
+            None,
+        )
 
     if method == "OPTIONS":
-        return _response(204, None, origin)
+        return _response(204, None, resolved_origin)
 
     ddb = dynamodb_client or get_aws_client("dynamodb")
     s3 = s3_client or get_aws_client("s3")
 
     if method == "POST" and path == "/uploads":
-        return _handle_post_uploads(event, ddb, s3, cfg)
+        return _handle_post_uploads(event, ddb, s3, cfg, resolved_origin, request_id)
 
     if method == "GET" and path == "/images":
-        return _handle_list_images(event, ddb, s3, cfg)
+        return _handle_list_images(event, ddb, s3, cfg, resolved_origin, request_id)
 
     if method == "GET" and path.startswith("/images/"):
         path_params = event.get("pathParameters") or {}
         image_id = (path_params.get("id") or path[len("/images/"):]).strip()
         if image_id and "/" not in image_id:
-            return _handle_get_image_by_id(image_id, ddb, s3, cfg)
+            return _handle_get_image_by_id(image_id, ddb, s3, cfg, resolved_origin, request_id)
 
-    return _response(404, {"error": "ROUTE_NOT_FOUND", "message": "Đường dẫn API không tồn tại."}, origin)
+    _log_event(logging.INFO, "route_not_found", method=method, path=path, statusCode=404, requestId=request_id)
+    return _response(404, {"error": "ROUTE_NOT_FOUND", "message": "Đường dẫn API không tồn tại."}, resolved_origin)
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
