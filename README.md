@@ -38,7 +38,10 @@ bash scripts/cleanup_week4.sh
 ### Tuần 4 — Kiểm thử tổng, Tối ưu chi phí, Dọn dẹp & Bàn giao cuối kỳ
 | Tài liệu | Nội dung |
 | --- | --- |
-| [Sơ đồ kiến trúc chuẩn AWS](docs/architecture/) | Bản đồ độ phân giải cao `architecture-diagram.png`, `architecture-diagram.pdf`, nguồn `architecture-diagram.drawio` và tài liệu [docs/kien-truc.md](docs/kien-truc.md) khớp 100% deployment. |
+| [Báo cáo tiến độ tuần 4](docs/bao-cao-tuan-4.md) | Tổng kết kiểm thử định lượng (`isc-stack-12310927`), 25/25 unit test, Cost Explorer `$0.00`, lịch sử 8 commit rải đều khớp Worklog (`8h + 8h`, lũy kế `34h + 34h`) và khai báo AI chuẩn Appendix B. |
+| [Phân tích Kiểm thử, Chi phí & Bài học](docs/tong-ket-ky-thuat-va-chi-phi.md) | Bảng latency 4 API (`42.7–48.7 ms`), test tải đồng thời 6 concurrent (`12/12 HTTP 200`), báo cáo Cost Explorer 10 dịch vụ, 6 giải pháp tối ưu chi phí và 7 sự cố thực tế đã xử lý. |
+| [Minh chứng Tuần 4](docs/week-4-evidence/) | 8 ảnh chụp: 25 unit test, deploy CFN/SSM, kiểm thử latency/load, CloudWatch Dashboard & 4 Alarms, Cost Explorer Service & Tag, xác nhận cleanup về `0` và số dư `$0/50`. |
+| [Sơ đồ kiến trúc chuẩn AWS](docs/architecture/) | Bản đồ 3 tầng độ phân giải cao `architecture-diagram.png`, `architecture-diagram.pdf`, nguồn `architecture-diagram.drawio` và tài liệu [docs/kien-truc.md](docs/kien-truc.md) khớp 100% deployment. |
 | [CloudFormation IaC nâng cấp (`infra/template.yaml`)](infra/template.yaml) | Siết API Throttling `Rate=5/s, Burst=10` (khớp `Lambda ≤ 10 concurrency`), hỗ trợ đọc mã upload từ **AWS SSM Parameter Store (`SecureString`)** kèm fallback an toàn, 4 CloudWatch Alarms và Dashboard. |
 | [Bộ Script Tuần 4 (`scripts/*_week4.sh`)](scripts/) | `deploy_week4.sh` (SSM + CloudFormation), `test_week4_overall.sh` (đo latency Min/Avg/P95/Max + tải nhẹ 6 concurrent + bảo mật) và `cleanup_week4.sh` (dọn sạch 100% kể cả SSM Parameter). |
 | [25 Unit Tests (`tests/`)](tests/) | Bao phủ toàn bộ API, Worker, CORS chặt, retry/idempotency, `VersionId`, nhánh `REJECTED`/`ERROR`, SSM Parameter Store cache & fallback. |
