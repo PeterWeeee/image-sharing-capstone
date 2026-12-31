@@ -13,7 +13,12 @@ Parameters:
   UploadAccessCode:
     Type: String
     NoEcho: true
-    Description: Mã demo bảo vệ endpoint POST /uploads (không lưu cứng vào Git).
+    Default: ""
+    Description: Mã demo dự phòng bảo vệ POST /uploads nếu không dùng SSM Parameter Store (không lưu cứng vào Git).
+  UploadCodeParamName:
+    Type: String
+    Default: ""
+    Description: Tên tham số AWS Systems Manager Parameter Store (SecureString) chứa mã upload demo.
   AllowedOrigins:
     Type: String
     Description: Danh sách origin CORS hợp lệ phân tách bằng dấu phẩy.
@@ -180,6 +185,7 @@ Resources:
           TABLE_NAME: !Ref ImagesTable
           MEDIA_BUCKET: !Ref MediaBucket
           UPLOAD_ACCESS_CODE: !Ref UploadAccessCode
+          UPLOAD_CODE_PARAM_NAME: !Ref UploadCodeParamName
           ALLOWED_ORIGINS: !Ref AllowedOrigins
       Tags:
         - Key: Project
@@ -273,8 +279,9 @@ Resources:
       StageName: "$default"
       AutoDeploy: true
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 20
-        ThrottlingRateLimit: 10
+        # Khớp giới hạn AWS Academy Learner Lab: Lambda <= 10 concurrent executions
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
       AccessLogSettings: !If
         - UseApiAccessLogs
         - DestinationArn: !GetAtt ApiAccessLogGroup.Arn

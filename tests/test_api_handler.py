@@ -8,13 +8,14 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "lambda")))
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
-from api_handler import handle_request  # noqa: E402
+from api_handler import clear_ssm_cache, handle_request  # noqa: E402
 from common import FEED_PK, META_SK, feed_sk, image_pk, tag_pk, to_ddb_item  # noqa: E402
-from fakes import FakeDynamoDBClient, FakeS3Client  # noqa: E402
+from fakes import FakeDynamoDBClient, FakeS3Client, FakeSSMClient  # noqa: E402
 
 
 class ApiHandlerTests(unittest.TestCase):
     def setUp(self) -> None:
+        clear_ssm_cache()
         self.ddb = FakeDynamoDBClient()
         self.s3 = FakeS3Client()
         self.config = {
@@ -350,6 +351,63 @@ class ApiHandlerTests(unittest.TestCase):
         )
         self.assertEqual(bad_res["statusCode"], 400)
         self.assertEqual(json.loads(bad_res["body"])["error"], "INVALID_LIMIT")
+
+    def test_post_uploads_reads_code_from_ssm_parameter_store_and_caches(self) -> None:
+        ssm = FakeSSMClient(params={"/isc/w4/upload-code": "ssm-secret-999"})
+        ssm_cfg = dict(self.config)
+        ssm_cfg["UPLOAD_ACCESS_CODE"] = ""
+        ssm_cfg["UPLOAD_CODE_PARAM_NAME"] = "/isc/w4/upload-code"
+
+        bad_res = handle_request(
+            {
+                "requestContext": {"http": {"method": "POST"}},
+                "rawPath": "/uploads",
+                "headers": {"X-Upload-Code": "wrong"},
+                "body": json.dumps({"contentType": "image/jpeg"}),
+            },
+            self.ddb,
+            self.s3,
+            ssm_cfg,
+            ssm_client=ssm,
+        )
+        self.assertEqual(bad_res["statusCode"], 401)
+        self.assertEqual(ssm.calls, 1)
+
+        ok_res = handle_request(
+            {
+                "requestContext": {"http": {"method": "POST"}},
+                "rawPath": "/uploads",
+                "headers": {"X-Upload-Code": "ssm-secret-999"},
+                "body": json.dumps({"contentType": "image/png"}),
+            },
+            self.ddb,
+            self.s3,
+            ssm_cfg,
+            ssm_client=ssm,
+        )
+        self.assertEqual(ok_res["statusCode"], 201)
+        # Lần gọi thứ 2 đọc từ cache, không gọi lại SSM
+        self.assertEqual(ssm.calls, 1)
+
+    def test_post_uploads_falls_back_to_env_when_ssm_unavailable(self) -> None:
+        ssm = FakeSSMClient(raise_error=PermissionError("AccessDeniedException"))
+        ssm_cfg = dict(self.config)
+        ssm_cfg["UPLOAD_CODE_PARAM_NAME"] = "/isc/w4/blocked-param"
+
+        ok_res = handle_request(
+            {
+                "requestContext": {"http": {"method": "POST"}},
+                "rawPath": "/uploads",
+                "headers": {"X-Upload-Code": "demo-secret-123"},
+                "body": json.dumps({"contentType": "image/jpeg"}),
+            },
+            self.ddb,
+            self.s3,
+            ssm_cfg,
+            ssm_client=ssm,
+        )
+        self.assertEqual(ok_res["statusCode"], 201)
+        self.assertEqual(ssm.calls, 1)
 
 
 if __name__ == "__main__":

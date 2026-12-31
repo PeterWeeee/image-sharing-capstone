@@ -261,3 +261,30 @@ class FakeRekognitionClient:
             "Labels": deepcopy(self.labels[:MaxLabels]),
             "ResponseMetadata": {"RequestId": "fake-lbl-req-001"},
         }
+
+
+class FakeSSMClient:
+    """Mô phỏng AWS Systems Manager Parameter Store (SecureString)."""
+
+    def __init__(
+        self,
+        params: dict[str, str] | None = None,
+        raise_error: Exception | None = None,
+    ) -> None:
+        self.params = dict(params or {})
+        self.raise_error = raise_error
+        self.calls = 0
+
+    def get_parameter(self, Name: str, WithDecryption: bool = False) -> dict[str, Any]:
+        self.calls += 1
+        if self.raise_error is not None:
+            raise self.raise_error
+        if Name not in self.params:
+            raise KeyError(f"ParameterNotFound: {Name}")
+        return {
+            "Parameter": {
+                "Name": Name,
+                "Type": "SecureString" if WithDecryption else "String",
+                "Value": self.params[Name],
+            }
+        }

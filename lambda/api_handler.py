@@ -30,6 +30,43 @@ from common import (
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
+# Cache mã upload đọc từ SSM Parameter Store trong vòng đời container Lambda
+_SSM_CODE_CACHE: dict[str, str] = {}
+
+
+def clear_ssm_cache() -> None:
+    """Xóa bộ nhớ đệm SSM (dùng trong unit test)."""
+    _SSM_CODE_CACHE.clear()
+
+
+def _resolve_expected_upload_code(
+    cfg: dict[str, Any],
+    ssm_client: Any = None,
+    request_id: str = "",
+) -> str:
+    """Lấy mã upload demo ưu tiên từ SSM Parameter Store (SecureString), fallback biến môi trường."""
+    param_name = str(cfg.get("UPLOAD_CODE_PARAM_NAME") or "").strip()
+    if param_name:
+        cached = _SSM_CODE_CACHE.get(param_name)
+        if cached:
+            return cached
+        try:
+            ssm = ssm_client or get_aws_client("ssm")
+            res = ssm.get_parameter(Name=param_name, WithDecryption=True)
+            value = str((res.get("Parameter") or {}).get("Value") or "").strip()
+            if value:
+                _SSM_CODE_CACHE[param_name] = value
+                return value
+        except Exception as exc:  # noqa: BLE001
+            _log_event(
+                logging.WARNING,
+                "ssm_parameter_fallback",
+                paramName=param_name,
+                errorType=type(exc).__name__,
+                requestId=request_id,
+            )
+    return str(cfg.get("UPLOAD_ACCESS_CODE") or "")
+
 
 def _log_event(level: int, event_name: str, **fields: Any) -> None:
     """Ghi log JSON có cấu trúc (không bao giờ ghi bí mật, mã demo hay URL ký sẵn)."""
@@ -48,6 +85,7 @@ def load_config(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
         "TABLE_NAME": os.environ.get("TABLE_NAME", ""),
         "MEDIA_BUCKET": os.environ.get("MEDIA_BUCKET", ""),
         "UPLOAD_ACCESS_CODE": os.environ.get("UPLOAD_ACCESS_CODE", ""),
+        "UPLOAD_CODE_PARAM_NAME": os.environ.get("UPLOAD_CODE_PARAM_NAME", ""),
         "ALLOWED_ORIGIN": single_origin,
         "ALLOWED_ORIGINS": raw_origins,
         "PRESIGNED_POST_EXPIRES": int(
@@ -190,6 +228,7 @@ def _handle_post_uploads(
     cfg: dict[str, Any],
     origin: str | None,
     request_id: str,
+    ssm_client: Any = None,
 ) -> dict[str, Any]:
     """Xử lý POST /uploads: kiểm tra mã demo, tạo bản ghi PENDING và cấp presigned POST."""
     try:
@@ -198,7 +237,7 @@ def _handle_post_uploads(
         _log_event(logging.WARNING, "invalid_json", method="POST", path="/uploads", statusCode=400, requestId=request_id)
         return _response(400, {"error": "INVALID_JSON", "message": "Body JSON không hợp lệ."}, origin)
 
-    expected_code = str(cfg.get("UPLOAD_ACCESS_CODE") or "")
+    expected_code = _resolve_expected_upload_code(cfg, ssm_client=ssm_client, request_id=request_id)
     provided_code = _extract_upload_code(event, body)
     if not expected_code or not provided_code or not hmac.compare_digest(provided_code, expected_code):
         _log_event(logging.WARNING, "upload_unauthorized", method="POST", path="/uploads", statusCode=401, requestId=request_id)
@@ -427,6 +466,7 @@ def handle_request(
     dynamodb_client: Any = None,
     s3_client: Any = None,
     config: dict[str, Any] | None = None,
+    ssm_client: Any = None,
 ) -> dict[str, Any]:
     """Bộ định tuyến chính cho các request API Gateway."""
     cfg = load_config(config)
@@ -462,7 +502,7 @@ def handle_request(
     s3 = s3_client or get_aws_client("s3")
 
     if method == "POST" and path == "/uploads":
-        return _handle_post_uploads(event, ddb, s3, cfg, resolved_origin, request_id)
+        return _handle_post_uploads(event, ddb, s3, cfg, resolved_origin, request_id, ssm_client=ssm_client)
 
     if method == "GET" and path == "/images":
         return _handle_list_images(event, ddb, s3, cfg, resolved_origin, request_id)
