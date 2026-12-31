@@ -1,49 +1,62 @@
-# AWS Image Sharing Capstone
+# AWS Image Sharing Capstone (Project #666)
 
-Ứng dụng chia sẻ ảnh trên AWS Academy Learner Lab có chức năng kiểm duyệt, nhận diện đối tượng và tìm ảnh theo nhãn.
+Ứng dụng chia sẻ ảnh serverless trên **AWS Academy Learner Lab** (`us-east-1`, `LabRole`) có kiểm duyệt nội dung, gắn nhãn đối tượng tự động bằng **Amazon Rekognition**, tạo thumbnail, thư viện ảnh và tìm kiếm theo tag.
 
-## Hồ sơ tuần 3 (Tích hợp, Bảo mật, CloudWatch & IaC)
+- **Thành viên:** Nguyễn Tất Đô (`24110200` · GitHub `Blayy23`) & Nguyễn Trí Thái (`24110330` · GitHub `PeterWeeee`)
+- **Sơ đồ kiến trúc cuối kỳ:** [docs/kien-truc.md](docs/kien-truc.md) · [architecture-diagram.png](docs/architecture/architecture-diagram.png) · [architecture-diagram.pdf](docs/architecture/architecture-diagram.pdf) · [architecture-diagram.drawio](docs/architecture/architecture-diagram.drawio)
 
-| Tài liệu | Nội dung |
-| --- | --- |
-| [Báo cáo tiến độ tuần 3](docs/bao-cao-tuan-3.md) | Kết quả triển khai CloudFormation `isc-stack-12221628`, 23/23 unit test, 10/10 ca kiểm thử bảo mật/tích hợp, CloudWatch Alarms/Dashboard, bảng 10 commit luân phiên (`9h + 9h`) và khai báo AI. |
-| [Minh chứng Tuần 3](docs/week-3-evidence) | 9 ảnh chụp: output 23 unit test, deploy CloudFormation, 10 ca bảo mật, Frontend E2E, 4 CloudWatch Alarms, CloudWatch Dashboard, structured logs, cleanup về `0` và số dư `$0/50`. |
-| [CloudFormation IaC (`infra/template.yaml`)](infra/template.yaml) | Dựng toàn bộ stack serverless dùng sẵn `LabRole` (không tạo IAM role/user mới), tag `Project`/`Owner`, CORS chặt theo origin, API throttling, CloudWatch Log Groups, **4 CloudWatch Alarms** (`Errors`/`Throttles` cho 2 Lambda) và **1 CloudWatch Dashboard**. |
-| [Script Automation Tuần 3](scripts/) | `deploy_week3.sh` (tự động đóng gói `Pillow` + validate/deploy CloudFormation kèm fallback CLI), `test_week3.sh` (10 nhóm ca kiểm thử bảo mật, chống trùng, hết hạn presigned POST, CloudWatch) và `cleanup_week3.sh` (dọn sạch S3 versions, stack, alarms, dashboard và log groups). |
-| [Lambda API & Worker (nâng cấp Tuần 3)](lambda/) | Siết CORS chặt theo `ALLOWED_ORIGINS`, security headers, structured JSON logging có `imageId`/`requestId`, retry an toàn cho lỗi tạm thời (`PROCESSING_ERROR`), khóa chống trùng sự kiện cho `APPROVED`/`REJECTED`. |
-| [Frontend (nâng cấp Tuần 3)](frontend/) | Tích hợp end-to-end, hiển thị rõ trạng thái `APPROVED` / `REJECTED` (kèm nhãn kiểm duyệt, không cấp URL) / `ERROR`, tra cứu trạng thái theo `imageId` và lọc tag không phân biệt hoa thường. |
-| [Unit Tests mở rộng (`tests/`)](tests/) | **23 unit test** (`python -m unittest discover -s tests -v`), bao phủ cả 15 ca Tuần 2 và 8 ca mới (CORS chặt, retry lỗi tạm thời, không retry lỗi vĩnh viễn, chống trùng sau `REJECTED`, `VersionId`). |
+---
 
-### Triển khai, kiểm thử và dọn dẹp nhanh trên AWS CloudShell (`us-east-1`)
+## Triển khai, Kiểm thử & Dọn dẹp 1 lệnh trên AWS CloudShell (`us-east-1`)
+
+### Điều kiện tiên quyết (AWS Academy Learner Lab)
+- Mở **AWS Academy Learner Lab**, bật trạng thái **AWS xanh** và chọn Region **`us-east-1`**.
+- Hệ thống sử dụng sẵn execution role **`LabRole`** (không tạo IAM user/group/role mới), **0 EC2**, **0 EBS**, API Gateway throttling **`Rate=5/s, Burst=10`** tuân thủ giới hạn **`Lambda ≤ 10 concurrent executions`**, và tự động gắn tag `Project=ImageSharingCapstone`, `Owner=24110200-24110330`.
+
+### Chạy toàn bộ vòng đời (Tuần 4 — phiên bản hoàn thiện cuối kỳ)
 
 ```bash
-bash scripts/deploy_week3.sh
-bash scripts/test_week3.sh
-bash scripts/cleanup_week3.sh
+# 1. Chạy toàn bộ 25 unit test cục bộ (không cần tài nguyên AWS)
+python3 -m unittest discover -s tests -v
+
+# 2. Triển khai toàn bộ stack CloudFormation + SSM Parameter Store + S3 Trigger + Frontend
+bash scripts/deploy_week4.sh
+
+# 3. Chạy kiểm thử tổng định lượng (Bảo mật, Latency Min/Avg/P95/Max, Tải 6 concurrent, CloudWatch)
+bash scripts/test_week4_overall.sh
+
+# 4. Dọn sạch 100% tài nguyên (S3 versions/delete markers, CloudFormation stack, SSM, Alarms, Dashboard, Logs)
+bash scripts/cleanup_week4.sh
 ```
 
-## Hồ sơ tuần 2
+> **Lưu ý bảo mật:** File trạng thái `scripts/deploy_state.env` (chứa mã demo phiên tạm thời) được chặn hoàn toàn trong `.gitignore`, cấp quyền `chmod 600` và tự động xóa sạch sau khi chạy `cleanup_week4.sh`.
 
+---
+
+## Chỉ mục hồ sơ 4 tuần
+
+### Tuần 4 — Kiểm thử tổng, Tối ưu chi phí, Dọn dẹp & Bàn giao cuối kỳ
 | Tài liệu | Nội dung |
 | --- | --- |
-| [Báo cáo tiến độ tuần 2](docs/bao-cao-tuan-2.md) | Kết quả triển khai thật trên Learner Lab (`us-east-1`, `LabRole`), worklog 50/50 và khai báo AI. |
-| [Minh chứng Tuần 2](docs/week-2-evidence) | 9 ảnh chụp CloudShell, API Gateway, DynamoDB, S3 Trigger, CloudWatch Logs, Frontend và xác nhận dọn tài nguyên. |
-| [Lambda API & Worker](lambda/) | `common.py`, `api_handler.py` (Presigned POST/GET, DynamoDB Query) và `worker_handler.py` (Pillow, Rekognition, TransactWriteItems). |
-| [Frontend](frontend/) | Giao diện web tĩnh (`index.html`, `styles.css`, `app.js`) upload trực tiếp lên S3 và tìm kiếm theo tag. |
-| [Script CloudShell](scripts/) & [Unit Tests](tests/) | `deploy_week2.sh`, `test_week2.sh`, `cleanup_week2.sh` và 15 unit test cục bộ. |
+| [Sơ đồ kiến trúc chuẩn AWS](docs/architecture/) | Bản đồ độ phân giải cao `architecture-diagram.png`, `architecture-diagram.pdf`, nguồn `architecture-diagram.drawio` và tài liệu [docs/kien-truc.md](docs/kien-truc.md) khớp 100% deployment. |
+| [CloudFormation IaC nâng cấp (`infra/template.yaml`)](infra/template.yaml) | Siết API Throttling `Rate=5/s, Burst=10` (khớp `Lambda ≤ 10 concurrency`), hỗ trợ đọc mã upload từ **AWS SSM Parameter Store (`SecureString`)** kèm fallback an toàn, 4 CloudWatch Alarms và Dashboard. |
+| [Bộ Script Tuần 4 (`scripts/*_week4.sh`)](scripts/) | `deploy_week4.sh` (SSM + CloudFormation), `test_week4_overall.sh` (đo latency Min/Avg/P95/Max + tải nhẹ 6 concurrent + bảo mật) và `cleanup_week4.sh` (dọn sạch 100% kể cả SSM Parameter). |
+| [25 Unit Tests (`tests/`)](tests/) | Bao phủ toàn bộ API, Worker, CORS chặt, retry/idempotency, `VersionId`, nhánh `REJECTED`/`ERROR`, SSM Parameter Store cache & fallback. |
 
-## Hồ sơ tuần 1
-
+### Tuần 3 — Tích hợp, Bảo mật, CloudWatch & IaC *(GVHD đã duyệt)*
 | Tài liệu | Nội dung |
 | --- | --- |
-| [Báo cáo tiến độ](docs/bao-cao-tuan-1.md) | Kết quả theo yêu cầu tuần 1, cấu hình nền tảng, worklog và khai báo AI. |
-| [Sơ đồ kiến trúc](docs/kien-truc.md) và [hợp đồng API](docs/api.md) | Luồng dữ liệu, điểm tích hợp và khóa DynamoDB dự kiến. |
-| [Minh chứng Learner Lab](docs/week-1-evidence) | Ảnh Console, kết quả Lambda/Rekognition, log CloudWatch và xác nhận dọn tài nguyên. |
-| [Mã Lambda](lambda/lambda_function.py), [sự kiện kiểm thử](lambda/events/) và [trang HTML](frontend/index.html) | Mã dùng để kiểm tra S3, Lambda và Rekognition trong tuần 1. |
-| [Nguồn ảnh thử](docs/nguon-anh.md) | Tác giả, nguồn và giấy phép của ảnh dùng trong lab. |
+| [Báo cáo tiến độ tuần 3](docs/bao-cao-tuan-3.md) | Triển khai CloudFormation `isc-stack-12221628`, 23/23 unit test, 10/10 ca bảo mật/tích hợp, 4 CloudWatch Alarms & Dashboard, 10 commit luân phiên (`9h + 9h`). |
+| [Minh chứng Tuần 3](docs/week-3-evidence) | 9 ảnh chụp: unit test, deploy CFN, 10 ca bảo mật, Frontend E2E, 4 Alarms, Dashboard, structured logs, cleanup về `0` và số dư `$0/50`. |
 
-## Phạm vi triển khai
+### Tuần 2 — Tính năng lõi *(GVHD đã duyệt)*
+| Tài liệu | Nội dung |
+| --- | --- |
+| [Báo cáo tiến độ tuần 2](docs/bao-cao-tuan-2.md) | Triển khai DynamoDB single-table, Lambda API/Worker, API Gateway, Frontend S3, 15 unit test và 9/9 ca kiểm thử AWS (`9h + 9h`). |
+| [Minh chứng Tuần 2](docs/week-2-evidence) | 9 ảnh chụp CloudShell, API Gateway, DynamoDB, S3 Trigger, CloudWatch Logs, Frontend, cleanup và số dư `$0/50`. |
 
-Phiên thử ngày 10/12/2026 chạy trong `us-east-1`. Hai sự kiện Lambda kiểm tra `DetectLabels` và `DetectModerationLabels` trên ảnh S3. Hàm nhận `operation`, `bucket`, `key` và `versionId` tùy chọn. Khi dựng môi trường thử, thay bucket và key trong tệp JSON bằng bucket và khóa đối tượng của phiên lab hiện tại, rồi dùng execution role `LabRole` có sẵn.
-
-API Gateway, DynamoDB và trigger S3 được mô tả trong thiết kế tuần 1. Các tài nguyên thử đã được dọn sau khi thu thập minh chứng.
+### Tuần 1 — Nền tảng & Thiết kế *(GVHD đã duyệt)*
+| Tài liệu | Nội dung |
+| --- | --- |
+| [Báo cáo tiến độ tuần 1](docs/bao-cao-tuan-1.md) | Thiết kế kiến trúc, [hợp đồng API](docs/api.md), [nguồn ảnh CC BY-SA 3.0](docs/nguon-anh.md), thử nghiệm `DetectLabels` & `DetectModerationLabels`. |
+| [Minh chứng Tuần 1](docs/week-1-evidence) | 12 tệp ảnh chụp Console, Rekognition, CloudWatch và xác nhận dọn tài nguyên. |
